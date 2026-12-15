@@ -176,6 +176,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{dataset.name}{' (default)' if dataset.default else ''}\n  {dataset.terms}")
             for url in dataset.urls:
                 print(f"  {url}")
+            if dataset.discover:
+                print(f"  (a page: the file, {dataset.discover.what}, is found on it)")
         return 0
 
     if args.command == "lookup":

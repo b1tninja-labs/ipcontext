@@ -13,10 +13,10 @@ from ipcontext.sources import aws
 from ipcontext.sources.dbip import ATTRIBUTION
 from ipcontext.store import Store
 
-PROVIDERS = ("aws", "gcp", "oci", "github", "cloudflare", "fastly")
+PROVIDERS = ("aws", "azure", "gcp", "oci", "github", "cloudflare", "fastly")
 """The published-range datasets, in the order an answer lists them."""
 
-CATCH_ALL = {"aws": aws.GENERIC}
+CATCH_ALL = {"aws": aws.GENERIC, "azure": "AzureCloud"}
 """A provider whose file repeats every range under one umbrella service, which is dropped when something more specific matched."""
 
 MIN_PEERS = 10

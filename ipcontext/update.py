@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import importlib
 import io
+import re
 import zlib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import IO, Any, cast
+from urllib.parse import urlsplit
 
 from ipcontext import fetch
 from ipcontext.store import Store
@@ -31,6 +33,25 @@ _FEED_REUSE = 7 * 86400.0
 
 
 @dataclass(frozen=True, slots=True)
+class Discover:
+    """A dataset whose file has no fixed URL: it is linked from a page, under a new name each time.
+
+    Azure's is `ServiceTags_Public_YYYYMMDD.json`, weekly. The page is untrusted: only a link that is
+    https, on exactly `host`, under `/download/`, with a file name that fits `name` and a real date, is
+    followed, and the newest date wins.
+    """
+
+    host: str
+    name: re.Pattern[str]
+    """The file name, with the date as its one group, `YYYYMMDD`."""
+    what: str
+    """What the file is called, for an error that says what was not found on the page."""
+    prune: re.Pattern[str]
+    """The names in the cache directory that are this dataset's earlier downloads (and their metadata)."""
+    page_max_bytes: int = 1 << 20
+
+
+@dataclass(frozen=True, slots=True)
 class Dataset:
     name: str
     urls: tuple[str, ...]
@@ -40,6 +61,8 @@ class Dataset:
     """The largest download accepted for each URL."""
     default: bool = False
     """Whether `update` loads it when no names are given."""
+    discover: Discover | None = None
+    """When set, `urls` is the one page that links the file, and the file is found there."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +118,19 @@ DATASETS: Mapping[str, Dataset] = {
             ("https://ip-ranges.amazonaws.com/ip-ranges.json",),
             "AWS's published IP ranges; Amazon's terms apply. They say who publishes a prefix, not who is using an address in it.",
             64 << 20,
+        ),
+        Dataset(
+            "azure",
+            ("https://www.microsoft.com/en-us/download/details.aspx?id=56519",),
+            "Azure's published IP ranges (Service Tags, Public cloud); Microsoft's terms apply. Found on the download page, "
+            "which links a new file each week. They say who publishes a prefix, not who uses an address in it.",
+            64 << 20,
+            discover=Discover(
+                host="download.microsoft.com",
+                name=re.compile(r"ServiceTags_Public_(\d{8})\.json"),
+                what="ServiceTags_Public_YYYYMMDD.json",
+                prune=re.compile(r"[0-9a-f]{16}-ServiceTags_Public_\d{8}\.json(\.meta\.json)?"),
+            ),
         ),
         Dataset(
             "gcp",
@@ -157,6 +193,7 @@ DATASETS: Mapping[str, Dataset] = {
 _JSON = {
     "vrp": "vrps",
     "aws": "aws",
+    "azure": "azure",
     "gcp": "gcp",
     "oci": "oci",
     "github": "github",
@@ -184,15 +221,15 @@ def update(
     results = []
     for dataset in datasets:
         try:
+            urls = _file_urls(dataset, cache_dir, opener, resolve)
             downloads = [
-                _download(url, cache_dir, dataset.max_bytes, opener, resolve)
-                for url in dataset.urls
+                _download(url, cache_dir, dataset.max_bytes, opener, resolve) for url in urls
             ]
             rows, note = _load(
                 store,
                 dataset.name,
                 [d.path for d in downloads],
-                source=" ".join(dataset.urls),
+                source=" ".join(urls),
                 data_date=_oldest_date(d.last_modified for d in downloads),
                 cache_dir=cache_dir,
                 opener=opener,
@@ -201,8 +238,77 @@ def update(
         except (OSError, ValueError, EOFError, zlib.error) as exc:
             results.append(Result(dataset.name, None, str(exc) or type(exc).__name__))
         else:
+            if dataset.discover is not None:
+                _prune(cache_dir, dataset.discover, keep=[d.path for d in downloads])
             results.append(Result(dataset.name, rows, note=note))
     return results
+
+
+def _file_urls(
+    dataset: Dataset,
+    cache_dir: Path | str,
+    opener: fetch.Opener | None,
+    resolve: fetch.Resolver | None,
+) -> tuple[str, ...]:
+    """The URLs to download: the dataset's own, or the one file its page links."""
+    discover = dataset.discover
+    if discover is None:
+        return dataset.urls
+    (page_url,) = dataset.urls
+    page = fetch.download(
+        page_url, cache_dir, max_bytes=discover.page_max_bytes, opener=opener, resolve=resolve
+    )
+    return (discover_link(page.path.read_bytes(), discover),)
+
+
+def discover_link(page: bytes, discover: Discover) -> str:
+    """The newest file the page links, or `ValueError` saying what was looked for.
+
+    The page is untrusted text. A candidate is taken only if it is https, on exactly `discover.host` (no
+    userinfo, no port, no look-alike suffix, not protocol-relative), under `/download/` with no `..`, and its
+    file name fits `discover.name` with a date that exists. The newest date wins; the same link twice is one.
+    """
+    text = page.decode("utf-8", errors="replace")
+    found: dict[str, str] = {}
+    for candidate in re.findall(r"(?:https?:)?//[^\s\"'<>\\]+", text):
+        try:
+            parts = urlsplit(candidate)
+            port = parts.port
+        except ValueError:
+            continue  # page text that only looks like a link: a script's `//]]`, a stray bracket
+        if (
+            parts.scheme != "https"
+            or parts.hostname != discover.host
+            or parts.username is not None
+            or port is not None
+            or parts.query
+            or parts.fragment
+            or not parts.path.startswith("/download/")
+            or ".." in parts.path.split("/")
+        ):
+            continue
+        match = discover.name.fullmatch(parts.path.rsplit("/", 1)[-1])
+        if match is None:
+            continue
+        try:
+            datetime.strptime(match.group(1), "%Y%m%d")
+        except ValueError:
+            continue
+        found[candidate] = match.group(1)
+    if not found:
+        raise ValueError(f"no link to {discover.what} on the page")
+    return max(found, key=lambda link: (found[link], link))
+
+
+def _prune(cache_dir: Path | str, discover: Discover, keep: Sequence[Path]) -> None:
+    """Remove this dataset's earlier downloads, which the weekly name change would otherwise pile up.
+
+    Only names that fit `discover.prune` go, and never a file in `keep` or its metadata.
+    """
+    kept = {name for path in keep for name in (path.name, path.name + ".meta.json")}
+    for path in Path(cache_dir).iterdir():
+        if path.name not in kept and discover.prune.fullmatch(path.name) and path.is_file():
+            path.unlink(missing_ok=True)
 
 
 def _download(

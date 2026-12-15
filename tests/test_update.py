@@ -63,6 +63,7 @@ def test_registry() -> None:
         "asnames",
         "vrp",
         "aws",
+        "azure",
         "gcp",
         "oci",
         "github",

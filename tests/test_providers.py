@@ -208,9 +208,9 @@ def test_a_tor_line_with_a_trailing_comment_is_still_read() -> None:
     assert [n for n, _ in tor.parse(["192.0.2.7 # exit"])] == [ip_network("192.0.2.7/32")]
 
 
-def test_only_the_amazon_umbrella_is_dropped_and_only_for_aws() -> None:
+def test_only_the_two_umbrella_services_are_dropped_and_only_for_their_provider() -> None:
     """Another provider's service of the same name, or any other, must not be dropped."""
-    assert enrich_module.CATCH_ALL == {"aws": "AMAZON"}
+    assert enrich_module.CATCH_ALL == {"aws": "AMAZON", "azure": "AzureCloud"}
 
 
 @pytest.mark.parametrize("module", [gcp, oci, github, fastly])
