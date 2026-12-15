@@ -9,8 +9,8 @@ from urllib.request import Request
 
 import pytest
 
-from ipspy import update
-from ipspy.store import Store
+from addratlas import update
+from addratlas.store import Store
 
 from .test_fetch import PUBLIC, Response
 
@@ -135,7 +135,7 @@ def test_one_empty_file_of_several_is_an_error(store: Store, tmp_path: Path) -> 
 def test_local_files_plain_and_gzipped(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("ipspy.fetch.download", None)
+    monkeypatch.setattr("addratlas.fetch.download", None)
     plain, packed = tmp_path / "a", tmp_path / "b"
     plain.write_bytes(BGP)
     packed.write_bytes(gzip.compress(b"3333\t2001:67c:2e8::/48\t300\n"))

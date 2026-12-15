@@ -1,6 +1,6 @@
 # Specification completeness -- and the roadmap it implies
 
-Every obligation ipspy has taken on or could plausibly take on, with an honest status against the code at `HEAD`.
+Every obligation addratlas has taken on or could plausibly take on, with an honest status against the code at `HEAD`.
 
 **The honesty rule:** a row may read `[ok]` only when a named test would fail if the behaviour regressed.
 
@@ -78,7 +78,7 @@ Proposed 2026-12-14. All offline, standard library only.
 - **D2.** The 10-peer threshold for a route to be preferred is this project's own choice.
 - **D3.** Resolved 2026-12-14: CI installs `bgpspy` from PyPI, so no token is needed.
 - **D4.** Publication: decided 2026-12-14 (PyPI, after `bgpspy`). The data terms still restrict redistributing the store.
-- **D5.** The name: decided 2026-12-14, `ipspy` (created as `addrspy`), since the tools of M5 make it more than address lookup.
+- **D5.** The name: decided 2026-12-14, `addratlas` (created as `addrspy`), since the tools of M5 make it more than address lookup.
 
 ## 4. What has met real data (2026-12-14)
 

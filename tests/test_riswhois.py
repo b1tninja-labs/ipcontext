@@ -7,7 +7,7 @@ from ipaddress import IPv4Address, ip_network
 import pytest
 from bgpspy.archive.mrt import MrtError
 
-from ipspy.sources.riswhois import from_mrt, parse
+from addratlas.sources.riswhois import from_mrt, parse
 
 
 def test_parse() -> None:

@@ -20,7 +20,7 @@ from typing import IO
 from bgpspy.archive.mrt import PeerEntry
 from bgpspy.archive.rib import AsPathError, iter_rib_entries
 
-from ipspy.records import Network, Record
+from addratlas.records import Network, Record
 
 _MAX_ASN = 2**32 - 1
 

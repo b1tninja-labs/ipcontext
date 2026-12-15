@@ -1,7 +1,7 @@
 """Optional lookups that ask the network about one address: reverse DNS and RDAP.
 
 Each needs a sibling project, imported on first use. Both send the address to third parties (DNS
-servers, a registry), which the rest of ipspy does not. What comes back is untrusted text.
+servers, a registry), which the rest of addratlas does not. What comes back is untrusted text.
 """
 
 from __future__ import annotations

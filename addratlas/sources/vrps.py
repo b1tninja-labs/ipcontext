@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from ipaddress import ip_network
 from typing import Any
 
-from ipspy.records import Network, Record
+from addratlas.records import Network, Record
 
 _MAX_ASN = 2**32 - 1
 

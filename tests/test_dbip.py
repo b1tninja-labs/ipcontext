@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from ipspy import fetch, update
-from ipspy.enrich import Enrichment, enrich
-from ipspy.sources import dbip, geofeed
-from ipspy.store import Store
+from addratlas import fetch, update
+from addratlas.enrich import Enrichment, enrich
+from addratlas.sources import dbip, geofeed
+from addratlas.store import Store
 
 CSV = [
     "1.0.0.0,1.0.0.255,OC,AU,Queensland,South Brisbane,-27.47,153.02",

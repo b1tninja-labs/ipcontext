@@ -1,4 +1,4 @@
-# ipspy
+# addratlas
 
 What is known about an IP address, from open data kept on your own disk: the registry that delegated it and the holder's registration country, the announced prefix and origin AS, the AS name, the RPKI state of that announcement, and the location the operator publishes. Reverse DNS and a registry (RDAP) lookup are available on request.
 
@@ -8,30 +8,30 @@ This is pre-alpha. The registration country is where the holder registered, not 
 
 Python 3.12 or newer.
 
-    pip install ipspy
-    pip install "ipspy[rdns,rdap]"   # for --rdns and --rdap
+    pip install addratlas
+    pip install "addratlas[rdns,rdap]"   # for --rdns and --rdap
 
 ## Use
 
-    ipspy update                 # delegated, bgp, asnames
-    ipspy update vrp             # RPKI state (about 109 MB)
-    ipspy update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
-    ipspy update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
-    ipspy lookup 1.1.1.1
-    ipspy lookup --json --rdns --rdap 1.1.1.1
-    ipspy lookup --rdns --dns-server 1.1.1.1 8.8.8.8   # if resolving from the root is blocked
-    ipspy status
-    ipspy sources                # URLs and terms
+    addratlas update                 # delegated, bgp, asnames
+    addratlas update vrp             # RPKI state (about 109 MB)
+    addratlas update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
+    addratlas update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
+    addratlas lookup 1.1.1.1
+    addratlas lookup --json --rdns --rdap 1.1.1.1
+    addratlas lookup --rdns --dns-server 1.1.1.1 8.8.8.8   # if resolving from the root is blocked
+    addratlas status
+    addratlas sources                # URLs and terms
 
-Data goes to `--dir`, else `IPSPY_DIR`, else the user cache directory. `ipspy load DATASET FILE...` loads files you already have. Lookups are offline unless `--rdns` or `--rdap` is given; `lookup --rdap` and `--rdns` send the address to a DNS server or a registry.
+Data goes to `--dir`, else `ADDRATLAS_DIR`, else the user cache directory. `addratlas load DATASET FILE...` loads files you already have. Lookups are offline unless `--rdns` or `--rdap` is given; `lookup --rdap` and `--rdns` send the address to a DNS server or a registry.
 
 In Python:
 
 ```python
-from ipspy.enrich import enrich
-from ipspy.store import Store
+from addratlas.enrich import enrich
+from addratlas.store import Store
 
-with Store("ipspy.sqlite") as store:
+with Store("addratlas.sqlite") as store:
     print(enrich(store, "1.1.1.1").to_dict())
 ```
 
@@ -42,7 +42,7 @@ No data ships with this package. Each dataset is downloaded by you from its publ
 ## Limits
 
 - A route seen by fewer than 10 peers is passed over for a shorter, widely seen one. The threshold is this project's choice.
-- One route source, RIPE RIS whois (or an MRT RIB through `ipspy.sources.riswhois.from_mrt`). It shows what those collectors saw.
+- One route source, RIPE RIS whois (or an MRT RIB through `addratlas.sources.riswhois.from_mrt`). It shows what those collectors saw.
 - An announcement whose origin is an AS set is shown with no origin.
 - `update geofeed` asks thousands of operators' servers for their files; some answer with a web page instead. A fetched feed is reused for a week (RFC 9632 section 6). HTTP `Expires` is not read.
 - Geofeed RPKI signatures (RFC 9632 section 5) are not verified.

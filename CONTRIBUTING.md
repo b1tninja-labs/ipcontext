@@ -4,7 +4,7 @@ The gates, all of which must pass:
 
 ```bash
 ruff check . && ruff format --check .
-mypy ipspy tests
+mypy addratlas tests
 python -m pytest -q
 python -O -m pytest -q
 ```
