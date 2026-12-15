@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator
 from datetime import date
 from ipaddress import IPv4Address, IPv4Network, IPv6Network, summarize_address_range
 
-from addrspy.records import Record
+from ipspy.records import Record
 
 _STATUSES = frozenset({"allocated", "assigned", "available", "reserved"})
 

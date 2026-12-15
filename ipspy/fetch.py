@@ -28,9 +28,9 @@ from typing import IO, Any, Protocol
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
-from addrspy import __version__
+from ipspy import __version__
 
-USER_AGENT = f"addrspy/{__version__}"
+USER_AGENT = f"ipspy/{__version__}"
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_MAX_SECONDS = 3600.0
 _CHUNK = 1 << 16

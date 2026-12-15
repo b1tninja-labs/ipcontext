@@ -5,8 +5,8 @@ from ipaddress import ip_network
 
 import pytest
 
-from addrspy.records import Network, Record
-from addrspy.sources.geofeed import collect, parse, references
+from ipspy.records import Network, Record
+from ipspy.sources.geofeed import collect, parse, references
 
 A = "https://example.com/a.csv"
 B = "https://example.net/b.csv"
@@ -56,7 +56,7 @@ def test_parse_discards(line: str) -> None:
 
 
 def test_parse_duplicate_keeps_first(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("DEBUG", logger="addrspy.sources.geofeed")
+    caplog.set_level("DEBUG", logger="ipspy.sources.geofeed")
     records = list(parse(["192.0.2.0/24,US,,One", "192.0.2.0/24,US,,Two"]))
     assert nets(records) == {"192.0.2.0/24": "One"}
     assert "repeats" in caplog.text

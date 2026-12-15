@@ -11,7 +11,7 @@ from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
-from addrspy.records import Network, RangeRecord, Record
+from ipspy.records import Network, RangeRecord, Record
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS prefixes (dataset TEXT, family INTEGER, plen INTEGER, net BLOB, data TEXT);

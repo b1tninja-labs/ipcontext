@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from addrspy import enrich as enrich_module
-from addrspy.cli import main
-from addrspy.enrich import enrich
-from addrspy.store import Store
+from ipspy import enrich as enrich_module
+from ipspy.cli import main
+from ipspy.enrich import enrich
+from ipspy.store import Store
 
 DELEGATED = """2|ripencc|20261214|3|19830705|20261214|+0000
 ripencc|NL|ipv4|192.0.2.0|256|20200102|allocated|x
@@ -51,7 +51,7 @@ def loaded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_joins_registration_route_name_and_rpki(loaded: Path) -> None:
-    with Store(loaded / "addrspy.sqlite") as store:
+    with Store(loaded / "ipspy.sqlite") as store:
         found = enrich(store, "192.0.2.200")
     assert found.registration is not None
     assert (found.registration.country, found.registration.registry) == ("NL", "ripencc")
@@ -65,7 +65,7 @@ def test_joins_registration_route_name_and_rpki(loaded: Path) -> None:
 
 
 def test_longest_prefix_wins_and_a_longer_announcement_is_invalid(loaded: Path) -> None:
-    with Store(loaded / "addrspy.sqlite") as store:
+    with Store(loaded / "ipspy.sqlite") as store:
         found = enrich(store, "192.0.2.1")
     assert found.route is not None
     assert found.route.prefix == "192.0.2.0/25"
@@ -95,7 +95,7 @@ def test_a_bad_file_keeps_what_was_loaded(loaded: Path, tmp_path: Path) -> None:
     bad = tmp_path / "bad"
     bad.write_text("not a delegation file\n", encoding="utf-8")
     assert main(["--dir", str(loaded), "load", "delegated", str(bad)]) == 1
-    with Store(loaded / "addrspy.sqlite") as store:
+    with Store(loaded / "ipspy.sqlite") as store:
         assert store.datasets()["delegated"].rows == 2
         assert store.covering("delegated", ip_address("192.0.2.1"))
 
@@ -106,7 +106,7 @@ def test_bad_input_is_an_error_not_a_traceback(tmp_path: Path) -> None:
 
 
 def test_a_barely_seen_more_specific_does_not_hide_the_route(loaded: Path) -> None:
-    with Store(loaded / "addrspy.sqlite") as store:
+    with Store(loaded / "ipspy.sqlite") as store:
         found = enrich(store, "192.0.2.150")
         six = enrich(store, "2001:db8:1::1")
     assert found.route is not None

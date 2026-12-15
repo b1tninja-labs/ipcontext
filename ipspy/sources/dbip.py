@@ -11,7 +11,7 @@ import math
 from collections.abc import Iterable, Iterator
 from ipaddress import ip_address
 
-from addrspy.records import RangeRecord
+from ipspy.records import RangeRecord
 
 ATTRIBUTION = "IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0"
 

@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "addrspy"
+name = "ipspy"
 dynamic = ["version"]
 description = "What is known about an IP address: registry, origin AS, RPKI state, self-published location and reverse DNS, from open data kept on your own disk"
 readme = "README.md"
@@ -20,13 +20,13 @@ rdap = ["registrata"]
 dev = ["pytest", "ruff", "mypy", "build"]
 
 [project.scripts]
-addrspy = "addrspy.cli:main"
+ipspy = "ipspy.cli:main"
 
 [tool.hatch.version]
-path = "addrspy/__init__.py"
+path = "ipspy/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["addrspy"]
+packages = ["ipspy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

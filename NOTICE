@@ -1,6 +1,6 @@
-addrspy
+ipspy
 Copyright Justin Capella
 
-No third-party data is part of this project. `addrspy update` downloads datasets from their publishers, each under its own terms (`addrspy sources` lists them).
+No third-party data is part of this project. `ipspy update` downloads datasets from their publishers, each under its own terms (`ipspy sources` lists them).
 
 The `dbip` dataset is DB-IP's IP to City Lite, licensed CC BY 4.0: show "IP Geolocation by DB-IP" with a link to https://db-ip.com wherever its data is shown.

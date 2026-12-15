@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from addrspy import live
+from ipspy import live
 
 
 def ptr_result(*records: tuple[int, str], rcode: int = 0) -> SimpleNamespace:

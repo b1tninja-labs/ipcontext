@@ -1,7 +1,7 @@
 ---
 description: Fetch the specification text before changing protocol code
 paths:
-  - "addrspy/**"
+  - "ipspy/**"
   - "tests/**"
 ---
 

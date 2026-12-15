@@ -43,7 +43,7 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: python -m ruff check . --config "extend-exclude=['.deps']"
       - run: python -m ruff format --check . --config "extend-exclude=['.deps']"
-      - run: python -m mypy addrspy tests
+      - run: python -m mypy ipspy tests
       - run: python -m pytest -q
       - run: python -O -m pytest -q -p no:cacheprovider
       - run: python -m build

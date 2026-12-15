@@ -8,9 +8,9 @@ from typing import Any
 
 from bgpspy.validate.origin import Vrp, rov_state
 
-from addrspy.records import Network, Record
-from addrspy.sources.dbip import ATTRIBUTION
-from addrspy.store import Store
+from ipspy.records import Network, Record
+from ipspy.sources.dbip import ATTRIBUTION
+from ipspy.store import Store
 
 MIN_PEERS = 10
 """A route seen by fewer collector peers gives way to a shorter one seen by at least this many."""

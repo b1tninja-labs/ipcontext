@@ -5,7 +5,7 @@ from ipaddress import ip_network
 
 import pytest
 
-from addrspy.sources.vrps import parse
+from ipspy.sources.vrps import parse
 
 
 def test_parse() -> None:

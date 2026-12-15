@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from addrspy.sources.asnames import parse
+from ipspy.sources.asnames import parse
 
 
 def test_parse() -> None:

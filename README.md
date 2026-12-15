@@ -1,4 +1,4 @@
-# addrspy
+# ipspy
 
 What is known about an IP address, from open data kept on your own disk: the registry that delegated it and the holder's registration country, the announced prefix and origin AS, the AS name, the RPKI state of that announcement, and the location the operator publishes. Reverse DNS and a registry (RDAP) lookup are available on request.
 
@@ -6,7 +6,7 @@ This is pre-alpha. The registration country is where the holder registered, not 
 
 ## Install
 
-Python 3.12 or newer. `addrspy` builds on sibling projects that are not on a package index, so install them from checkouts beside this one:
+Python 3.12 or newer. `ipspy` builds on sibling projects that are not on a package index, so install them from checkouts beside this one:
 
     pip install -e ../bgpspy -e .
     pip install -e ../namespy                        # for --rdns
@@ -14,25 +14,25 @@ Python 3.12 or newer. `addrspy` builds on sibling projects that are not on a pac
 
 ## Use
 
-    addrspy update                 # delegated, bgp, asnames
-    addrspy update vrp             # RPKI state (about 109 MB)
-    addrspy update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
-    addrspy update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
-    addrspy lookup 1.1.1.1
-    addrspy lookup --json --rdns --rdap 1.1.1.1
-    addrspy lookup --rdns --dns-server 1.1.1.1 8.8.8.8   # if resolving from the root is blocked
-    addrspy status
-    addrspy sources                # URLs and terms
+    ipspy update                 # delegated, bgp, asnames
+    ipspy update vrp             # RPKI state (about 109 MB)
+    ipspy update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
+    ipspy update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
+    ipspy lookup 1.1.1.1
+    ipspy lookup --json --rdns --rdap 1.1.1.1
+    ipspy lookup --rdns --dns-server 1.1.1.1 8.8.8.8   # if resolving from the root is blocked
+    ipspy status
+    ipspy sources                # URLs and terms
 
-Data goes to `--dir`, else `ADDRSPY_DIR`, else the user cache directory. `addrspy load DATASET FILE...` loads files you already have. Lookups are offline unless `--rdns` or `--rdap` is given; `lookup --rdap` and `--rdns` send the address to a DNS server or a registry.
+Data goes to `--dir`, else `IPSPY_DIR`, else the user cache directory. `ipspy load DATASET FILE...` loads files you already have. Lookups are offline unless `--rdns` or `--rdap` is given; `lookup --rdap` and `--rdns` send the address to a DNS server or a registry.
 
 In Python:
 
 ```python
-from addrspy.enrich import enrich
-from addrspy.store import Store
+from ipspy.enrich import enrich
+from ipspy.store import Store
 
-with Store("addrspy.sqlite") as store:
+with Store("ipspy.sqlite") as store:
     print(enrich(store, "1.1.1.1").to_dict())
 ```
 
@@ -43,7 +43,7 @@ No data ships with this package. Each dataset is downloaded by you from its publ
 ## Limits
 
 - A route seen by fewer than 10 peers is passed over for a shorter, widely seen one. The threshold is this project's choice.
-- One route source, RIPE RIS whois (or an MRT RIB through `addrspy.sources.riswhois.from_mrt`). It shows what those collectors saw.
+- One route source, RIPE RIS whois (or an MRT RIB through `ipspy.sources.riswhois.from_mrt`). It shows what those collectors saw.
 - An announcement whose origin is an AS set is shown with no origin.
 - `update geofeed` asks thousands of operators' servers for their files; some answer with a web page instead. A fetched feed is reused for a week (RFC 9632 section 6). HTTP `Expires` is not read.
 - Geofeed RPKI signatures (RFC 9632 section 5) are not verified.

@@ -11,7 +11,7 @@ from urllib.request import Request
 
 import pytest
 
-from addrspy import fetch
+from ipspy import fetch
 
 URL = "https://data.example/dir/file.txt"
 

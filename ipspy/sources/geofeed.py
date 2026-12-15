@@ -39,7 +39,7 @@ from urllib.parse import urlsplit
 
 from bgpspy.irr.parser import parse_lenient
 
-from addrspy.records import Network, Record
+from ipspy.records import Network, Record
 
 __all__ = ["MAX_ENTRIES", "MAX_FEED_BYTES", "collect", "parse", "references"]
 
