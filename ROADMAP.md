@@ -76,8 +76,8 @@ Proposed 2026-12-14. All offline, standard library only.
 
 - **D1.** Tier and wave: the project is untiered and unsequenced.
 - **D2.** The 10-peer threshold for a route to be preferred is this project's own choice.
-- **D3.** CI cannot read the private sibling `bgpspy` without a token in the `SIBLING_TOKEN` secret.
-- **D4.** Whether to publish: `bgpspy` is not on a package index, and the data terms restrict redistributing the store.
+- **D3.** Resolved 2026-12-14: CI installs `bgpspy` from PyPI, so no token is needed.
+- **D4.** Publication: decided 2026-12-14 (PyPI, after `bgpspy`). The data terms still restrict redistributing the store.
 - **D5.** The name: decided 2026-12-14, `ipspy` (created as `addrspy`), since the tools of M5 make it more than address lookup.
 
 ## 4. What has met real data (2026-12-14)

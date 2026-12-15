@@ -21,28 +21,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      # The siblings are not on a package index. bgpspy is private: SIBLING_TOKEN must be able to read it.
-      - uses: actions/checkout@v4
-        with:
-          repository: b1tninja/bgpspy
-          path: .deps/bgpspy
-          token: ${{ secrets.SIBLING_TOKEN || github.token }}
-      - uses: actions/checkout@v4
-        with:
-          repository: b1tninja/namespy
-          path: .deps/namespy
-      - uses: actions/checkout@v4
-        with:
-          repository: b1tninja-labs/idnawire
-          path: .deps/idnawire
-      - uses: actions/checkout@v4
-        with:
-          repository: b1tninja-labs/registrata
-          path: .deps/registrata
-      - run: python -m pip install --no-deps .deps/bgpspy .deps/namespy .deps/idnawire .deps/registrata
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m ruff check . --config "extend-exclude=['.deps']"
-      - run: python -m ruff format --check . --config "extend-exclude=['.deps']"
+      - run: python -m pip install -e ".[dev,rdns,rdap]"
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
       - run: python -m mypy ipspy tests
       - run: python -m pytest -q
       - run: python -O -m pytest -q -p no:cacheprovider

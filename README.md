@@ -6,11 +6,10 @@ This is pre-alpha. The registration country is where the holder registered, not 
 
 ## Install
 
-Python 3.12 or newer. `ipspy` builds on sibling projects that are not on a package index, so install them from checkouts beside this one:
+Python 3.12 or newer.
 
-    pip install -e ../bgpspy -e .
-    pip install -e ../namespy                        # for --rdns
-    pip install -e ../idnawire -e ../pyrwhois        # for --rdap
+    pip install ipspy
+    pip install "ipspy[rdns,rdap]"   # for --rdns and --rdap
 
 ## Use
 

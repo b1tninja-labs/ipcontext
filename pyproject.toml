@@ -11,19 +11,25 @@ license = "Apache-2.0"
 requires-python = ">=3.12"
 authors = [{ name = "Justin Capella" }]
 classifiers = ["Development Status :: 2 - Pre-Alpha", "Typing :: Typed"]
-# Sibling projects, not published: README.md says how to install them.
-dependencies = ["bgpspy"]
+dependencies = ["bgpspy>=0.0.1"]
 
 [project.optional-dependencies]
-rdns = ["namespy"]
-rdap = ["registrata"]
+rdns = ["namespy>=0.1"]
+rdap = ["registrata>=0.1"]
 dev = ["pytest", "ruff", "mypy", "build"]
+
+[project.urls]
+Repository = "https://github.com/b1tninja-labs/ipspy"
+Issues = "https://github.com/b1tninja-labs/ipspy/issues"
 
 [project.scripts]
 ipspy = "ipspy.cli:main"
 
 [tool.hatch.version]
 path = "ipspy/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/ipspy/", "/tests/", "/tools/", "/docs/", "/README.md", "/ROADMAP.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE", "/conftest.py"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["ipspy"]

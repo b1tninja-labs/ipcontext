@@ -83,7 +83,8 @@ def rdap(
     ask = lookup or _sibling("registrata.experimental.rdap", "registrata").lookup_rdap
     model = _sibling("registrata.model", "registrata")
     try:
-        result = ask(str(addr), cache_dir=cache_dir, timeout=timeout)
+        # A host prefix, not a bare address: registrata 0.1.0 finds no server for the latter.
+        result = ask(f"{addr}/{addr.max_prefixlen}", cache_dir=cache_dir, timeout=timeout)
     except (OSError, ValueError, RuntimeError) as exc:
         raise LiveError(f"RDAP for {addr} failed: {str(exc) or type(exc).__name__}") from exc
     if not result.ok:

@@ -114,3 +114,16 @@ def test_a_timeout_with_no_message_is_still_named() -> None:
 
     with pytest.raises(live.LiveError, match="TimeoutError"):
         live.reverse_dns("192.0.2.1", lookup=slow)
+
+
+def test_rdap_asks_for_a_host_prefix() -> None:
+    asked: list[str] = []
+
+    def lookup(resource: str, **kwargs: object) -> SimpleNamespace:
+        asked.append(resource)
+        return rdap_result({}, ok=False)
+
+    for address in ("193.0.6.139", "2001:67c:2e8::1"):
+        with pytest.raises(live.LiveError):
+            live.rdap(address, lookup=lookup)
+    assert asked == ["193.0.6.139/32", "2001:67c:2e8::1/128"]
