@@ -1,0 +1,278 @@
+"""The datasets addrspy knows, where each comes from, and loading them into a `Store`.
+
+A dataset is replaced in one transaction: a download or parse that fails, or a file that yields no
+records at all, leaves what was loaded before.
+"""
+
+from __future__ import annotations
+
+import gzip
+import importlib
+import io
+import zlib
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from typing import IO, Any, cast
+
+from addrspy import fetch
+from addrspy.store import Store
+
+# A feed is a small CSV file on a server anyone may name: give it little room and little time.
+_FEED_MAX_BYTES = 16 << 20
+_FEED_TIMEOUT = 15.0
+_FEED_MAX_SECONDS = 60.0
+
+
+@dataclass(frozen=True, slots=True)
+class Dataset:
+    name: str
+    urls: tuple[str, ...]
+    terms: str
+    """One line on whose data it is and under what terms."""
+    max_bytes: int
+    """The largest download accepted for each URL."""
+    default: bool = False
+    """Whether `update` loads it when no names are given."""
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    name: str
+    rows: int | None
+    error: str | None = None
+
+
+DATASETS: Mapping[str, Dataset] = {
+    dataset.name: dataset
+    for dataset in (
+        Dataset(
+            "delegated",
+            (
+                "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-extended-latest",
+                "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest",
+                "https://ftp.apnic.net/stats/apnic/delegated-apnic-extended-latest",
+                "https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest",
+                "https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-extended-latest",
+            ),
+            "RIR delegation statistics; each registry's own terms and disclaimer apply.",
+            64 << 20,
+            default=True,
+        ),
+        Dataset(
+            "bgp",
+            (
+                "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz",
+                "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz",
+            ),
+            "RIPE NCC RIS (RISwhois) routing data; the RIPE NCC's RIS terms of use apply.",
+            128 << 20,
+            default=True,
+        ),
+        Dataset(
+            "asnames",
+            ("https://ftp.ripe.net/ripe/asnames/asn.txt",),
+            "AS names compiled by the RIPE NCC from registry data; RIPE NCC and registry terms apply.",
+            32 << 20,
+            default=True,
+        ),
+        Dataset(
+            "vrp",
+            ("https://console.rpki-client.org/vrps.json",),
+            "Validated RPKI payloads from the rpki-client console; trust anchor terms (e.g. ARIN's) apply.",
+            512 << 20,
+        ),
+        Dataset(
+            "geofeed",
+            (
+                "https://ftp.ripe.net/ripe/dbase/split/ripe.db.inetnum.gz",
+                "https://ftp.ripe.net/ripe/dbase/split/ripe.db.inet6num.gz",
+                "https://ftp.apnic.net/apnic/whois/apnic.db.inetnum.gz",
+                "https://ftp.apnic.net/apnic/whois/apnic.db.inet6num.gz",
+                "https://ftp.afrinic.net/pub/dbase/afrinic.db.gz",
+            ),
+            "Registry database dumps (each registry's database terms) and operators' own geofeed files.",
+            1 << 30,
+        ),
+    )
+}
+
+DEFAULT_DATASETS: tuple[str, ...] = tuple(name for name, d in DATASETS.items() if d.default)
+
+
+def update(
+    store: Store,
+    cache_dir: Path | str,
+    names: Iterable[str] | None = None,
+    *,
+    opener: fetch.Opener | None = None,
+    resolve: fetch.Resolver | None = None,
+) -> list[Result]:
+    """Download and load each named dataset (the default set when `names` is None).
+
+    One dataset failing does not stop the others: its `Result` carries the error.
+    """
+    wanted = tuple(dict.fromkeys(DEFAULT_DATASETS if names is None else names))
+    datasets = [_dataset(name) for name in wanted]
+    results = []
+    for dataset in datasets:
+        try:
+            downloads = [
+                fetch.download(
+                    url,
+                    cache_dir,
+                    max_bytes=dataset.max_bytes,
+                    opener=opener,
+                    resolve=resolve,
+                )
+                for url in dataset.urls
+            ]
+            rows = _load(
+                store,
+                dataset.name,
+                [d.path for d in downloads],
+                source=" ".join(dataset.urls),
+                data_date=_oldest_date(d.last_modified for d in downloads),
+                cache_dir=cache_dir,
+                opener=opener,
+                resolve=resolve,
+            )
+        except (OSError, ValueError, EOFError, zlib.error) as exc:
+            results.append(Result(dataset.name, None, str(exc) or type(exc).__name__))
+        else:
+            results.append(Result(dataset.name, rows))
+    return results
+
+
+def load_files(
+    store: Store,
+    name: str,
+    paths: Sequence[Path | str],
+    *,
+    cache_dir: Path | str | None = None,
+    opener: fetch.Opener | None = None,
+    resolve: fetch.Resolver | None = None,
+) -> int:
+    """Load a dataset from local files, plain or gzipped, in place of its URLs.
+
+    The files are taken together as the whole dataset. For `geofeed` they are registry dumps, and
+    the feeds they name are still downloaded, which needs `cache_dir`.
+    """
+    _dataset(name)
+    files = [Path(path) for path in paths]
+    if not files:
+        raise ValueError(f"no file given for {name}")
+    if name == "geofeed" and cache_dir is None:
+        raise ValueError("geofeed needs a cache directory for the feeds the dumps name")
+    return _load(
+        store,
+        name,
+        files,
+        source=" ".join(str(path) for path in files),
+        data_date=None,
+        cache_dir=cache_dir,
+        opener=opener,
+        resolve=resolve,
+    )
+
+
+def _dataset(name: str) -> Dataset:
+    try:
+        return DATASETS[name]
+    except KeyError:
+        raise ValueError(f"unknown dataset {name!r}; known: {', '.join(DATASETS)}") from None
+
+
+def _oldest_date(headers: Iterable[str | None]) -> str | None:
+    """The date of the stalest file, or None unless every server dated its file."""
+    dates = []
+    for header in headers:
+        if header is None:
+            return None
+        try:
+            dates.append(parsedate_to_datetime(header).date().isoformat())
+        except ValueError:
+            return None
+    return min(dates, default=None)
+
+
+def _parser(module: str) -> Any:
+    return importlib.import_module(f"addrspy.sources.{module}")
+
+
+def _open(path: Path) -> IO[bytes]:
+    with path.open("rb") as probe:
+        compressed = probe.read(2) == b"\x1f\x8b"
+    return cast("IO[bytes]", gzip.open(path, "rb")) if compressed else path.open("rb")
+
+
+def _lines(path: Path) -> Iterator[str]:
+    with _open(path) as raw:
+        yield from io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
+
+
+def _not_empty[T](records: Iterable[T], what: str) -> Iterator[T]:
+    """Raise at the end of an empty stream, inside the store's transaction, so it rolls back."""
+    empty = True
+    for record in records:
+        empty = False
+        yield record
+    if empty:
+        raise ValueError(f"no records in {what}; anything loaded before is kept")
+
+
+def _load(
+    store: Store,
+    name: str,
+    paths: Sequence[Path],
+    *,
+    source: str,
+    data_date: str | None,
+    cache_dir: Path | str | None,
+    opener: fetch.Opener | None,
+    resolve: fetch.Resolver | None,
+) -> int:
+    if name == "geofeed":
+        geofeed = _parser("geofeed")
+        assert cache_dir is not None  # noqa: S101 - both callers provide it
+        feeds = Path(cache_dir) / "feeds"
+
+        def feed(url: str) -> bytes | None:
+            try:
+                return fetch.download(
+                    url,
+                    feeds,
+                    max_bytes=_FEED_MAX_BYTES,
+                    opener=opener,
+                    resolve=resolve,
+                    timeout=_FEED_TIMEOUT,
+                    max_seconds=_FEED_MAX_SECONDS,
+                ).path.read_bytes()
+            except (OSError, ValueError):
+                return None
+
+        references = (ref for path in paths for ref in geofeed.references(_lines(path)))
+        records = _not_empty(geofeed.collect(references, feed), "the geofeeds")
+        return store.replace(name, records, source=source, data_date=data_date)
+
+    if name == "asnames":
+        parse = _parser("asnames").parse
+        keyed = (r for path in paths for r in _not_empty(parse(_lines(path)), path.name))
+        return store.replace_keys(name, keyed, source=source, data_date=data_date)
+
+    if name == "vrp":
+        parse = _parser("vrps").parse
+
+        def parsed(path: Path) -> Iterable[Any]:
+            with _open(path) as raw:
+                return parse(raw.read())
+
+    else:
+        parse = _parser({"delegated": "delegated", "bgp": "riswhois"}[name]).parse
+
+        def parsed(path: Path) -> Iterable[Any]:
+            return parse(_lines(path))
+
+    prefixed = (r for path in paths for r in _not_empty(parsed(path), path.name))
+    return store.replace(name, prefixed, source=source, data_date=data_date)

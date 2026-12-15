@@ -1,0 +1,169 @@
+"""`addrspy`: fill the local store, then ask it about addresses."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Sequence
+from ipaddress import ip_address
+from pathlib import Path
+from typing import Any
+
+from addrspy import live, update
+from addrspy.enrich import Enrichment, enrich
+from addrspy.store import Store
+
+
+def default_dir() -> Path:
+    if override := os.environ.get("ADDRSPY_DIR"):
+        return Path(override)
+    if sys.platform == "win32" and (local := os.environ.get("LOCALAPPDATA")):
+        return Path(local) / "addrspy"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "addrspy"
+
+
+def _parser() -> argparse.ArgumentParser:
+    names = ", ".join(update.DATASETS)
+    parser = argparse.ArgumentParser(
+        prog="addrspy", description="What is known about an IP address."
+    )
+    parser.add_argument(
+        "--dir", type=Path, help="data directory (default: ADDRSPY_DIR or the user cache)"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    up = commands.add_parser("update", help="download datasets into the store")
+    up.add_argument(
+        "names",
+        nargs="*",
+        metavar="DATASET",
+        help=f"{names}; default: {' '.join(update.DEFAULT_DATASETS)}",
+    )
+
+    load = commands.add_parser("load", help="load a dataset from local files")
+    load.add_argument("name", metavar="DATASET", help=names)
+    load.add_argument("files", nargs="+", type=Path, metavar="FILE")
+
+    commands.add_parser("status", help="what is loaded")
+    commands.add_parser("sources", help="where each dataset comes from and on what terms")
+
+    look = commands.add_parser("lookup", help="report on addresses")
+    look.add_argument("addresses", nargs="+", metavar="ADDRESS")
+    look.add_argument("--json", action="store_true", help="one JSON object per address")
+    look.add_argument(
+        "--rdns", action="store_true", help="also ask DNS for the name (network; needs namespy)"
+    )
+    look.add_argument(
+        "--dns-server", metavar="ADDRESS", help="send --rdns to this resolver, not the root servers"
+    )
+    look.add_argument(
+        "--rdap",
+        action="store_true",
+        help="also ask the registry for the holder (network; needs registrata)",
+    )
+    return parser
+
+
+def _text(found: Enrichment, extra: dict[str, Any]) -> str:
+    lines = [found.address]
+    if found.scope:
+        lines.append(f"  scope       {found.scope} (nothing to look up)")
+        return "\n".join(lines)
+    if reg := found.registration:
+        lines.append(
+            f"  registered  {reg.country or '??'} by {reg.registry}, {reg.status} {reg.prefix} {reg.date or ''}".rstrip()
+        )
+    if route := found.route:
+        if not route.origins:
+            lines.append(f"  announced   {route.prefix} with no single origin AS")
+        for origin in route.origins:
+            rpki = f", RPKI {origin.rpki}" if origin.rpki else ""
+            lines.append(
+                f"  announced   {route.prefix} by AS{origin.asn} {origin.name or ''} ({origin.peers} peers{rpki})"
+            )
+    if place := found.location:
+        where = (
+            ", ".join(part for part in (place.city, place.region, place.country) if part)
+            or "location withheld"
+        )
+        lines.append(f"  operator says {where} ({place.prefix})")
+    for key, value in extra.items():
+        lines.append(f"  {key:<11} {value}")
+    if len(lines) == 1:
+        lines.append("  nothing known" if found.data else "  no data loaded: run `addrspy update`")
+    return "\n".join(lines)
+
+
+def _live(found: Enrichment, args: argparse.Namespace, directory: Path) -> dict[str, Any]:
+    """The network lookups that were asked for. A failure is reported beside the offline answer."""
+    extra: dict[str, Any] = {}
+    if found.scope:
+        return extra
+    if args.rdns:
+        try:
+            extra["reverse_dns"] = live.reverse_dns(found.address, via=args.dns_server)
+        except live.LiveError as exc:
+            extra["reverse_dns_error"] = str(exc)
+    if args.rdap:
+        try:
+            extra["rdap"] = live.rdap(found.address, cache_dir=directory / "rdap")
+        except live.LiveError as exc:
+            extra["rdap_error"] = str(exc)
+    return extra
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.command == "sources":
+        for dataset in update.DATASETS.values():
+            print(f"{dataset.name}{' (default)' if dataset.default else ''}\n  {dataset.terms}")
+            for url in dataset.urls:
+                print(f"  {url}")
+        return 0
+
+    if args.command == "lookup":
+        try:
+            addresses = [ip_address(text) for text in args.addresses]
+        except ValueError as exc:
+            print(f"addrspy: {exc}", file=sys.stderr)
+            return 2
+
+    directory = args.dir or default_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    with Store(directory / "addrspy.sqlite") as store:
+        if args.command == "update":
+            try:
+                results = update.update(store, directory / "downloads", args.names or None)
+            except ValueError as exc:
+                print(f"addrspy: {exc}", file=sys.stderr)
+                return 2
+            for result in results:
+                print(f"{result.name}: {result.error or f'{result.rows} entries'}")
+            return 1 if any(result.error for result in results) else 0
+        if args.command == "load":
+            try:
+                rows = update.load_files(
+                    store, args.name, args.files, cache_dir=directory / "downloads"
+                )
+            except (OSError, ValueError, EOFError) as exc:
+                print(f"addrspy: {exc}", file=sys.stderr)
+                return 1
+            print(f"{args.name}: {rows} entries")
+            return 0
+        if args.command == "status":
+            for info in store.datasets().values():
+                print(
+                    f"{info.dataset}: {info.rows} entries, data {info.data_date or 'undated'}, loaded {info.loaded_at}"
+                )
+            return 0
+        for address in addresses:
+            found = enrich(store, address)
+            extra = _live(found, args, directory)
+            print(json.dumps(found.to_dict() | extra) if args.json else _text(found, extra))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

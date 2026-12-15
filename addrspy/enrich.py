@@ -1,0 +1,125 @@
+"""Join the stored datasets into one answer about an address. Offline: nothing here opens a socket."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from ipaddress import IPv4Address, IPv6Address, ip_address
+from typing import Any
+
+from bgpspy.validate.origin import Vrp, rov_state
+
+from addrspy.records import Network
+from addrspy.store import Store
+
+
+@dataclass(frozen=True, slots=True)
+class Registration:
+    """What the RIR delegated. The country is the holder's registration, not where the address is."""
+
+    prefix: str
+    registry: str
+    country: str | None
+    status: str
+    date: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Origin:
+    asn: int
+    name: str | None
+    peers: int
+    rpki: str | None
+    """`Valid`, `Invalid` or `NotFound`; None when no VRP data is loaded."""
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    prefix: str
+    origins: tuple[Origin, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Location:
+    """The operator's own claim about where a prefix is used (a geofeed)."""
+
+    prefix: str
+    country: str | None
+    region: str | None
+    city: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Enrichment:
+    address: str
+    scope: str | None
+    """Why there is nothing to look up (`private`, `loopback`, ...), or None for a public address."""
+    registration: Registration | None
+    route: Route | None
+    location: Location | None
+    data: dict[str, str]
+    """Each dataset consulted, with its data date or else the time it was loaded."""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def scope_of(address: IPv4Address | IPv6Address) -> str | None:
+    for name in ("unspecified", "loopback", "link_local", "multicast", "private", "reserved"):
+        if getattr(address, f"is_{name}"):
+            return name.replace("_", "-")
+    return None if address.is_global else "not-global"
+
+
+def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment:
+    addr = ip_address(address) if isinstance(address, str) else address
+    mapped = getattr(addr, "ipv4_mapped", None)
+    if mapped is not None:
+        addr = mapped
+    scope = scope_of(addr)
+    if scope is not None:
+        return Enrichment(str(addr), scope, None, None, None, {})
+    loaded = store.datasets()
+    return Enrichment(
+        str(addr),
+        None,
+        _registration(store, addr),
+        _route(store, addr, rpki="vrp" in loaded),
+        _location(store, addr),
+        {name: info.data_date or info.loaded_at for name, info in loaded.items()},
+    )
+
+
+def _registration(store: Store, addr: IPv4Address | IPv6Address) -> Registration | None:
+    for network, data in store.covering("delegated", addr):
+        return Registration(
+            str(network), data["registry"], data["country"], data["status"], data["date"]
+        )
+    return None
+
+
+def _route(store: Store, addr: IPv4Address | IPv6Address, *, rpki: bool) -> Route | None:
+    for network, data in store.covering("bgp", addr):
+        vrps = _vrps(store, network) if rpki else []
+        origins = []
+        for asn, peers in data["origins"]:
+            known = store.key("asnames", asn)
+            state = rov_state(network, asn, vrps).state.value if rpki else None
+            origins.append(Origin(asn, known["name"] if known else None, peers, state))
+        return Route(str(network), tuple(origins))
+    return None
+
+
+def _vrps(store: Store, route: Network) -> list[Vrp]:
+    """The VRPs that cover the route: those on prefixes holding its first address and no longer than it."""
+    return [
+        Vrp(network, max_length, asn)
+        for network, data in store.covering("vrp", route.network_address)
+        if network.prefixlen <= route.prefixlen
+        for max_length, asn in data["vrps"]
+    ]
+
+
+def _location(store: Store, addr: IPv4Address | IPv6Address) -> Location | None:
+    for network, data in store.covering("geofeed", addr):
+        return Location(str(network), data["country"], data["region"], data["city"])
+    return None

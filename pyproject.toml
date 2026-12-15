@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "addrspy"
+dynamic = ["version"]
+description = "What is known about an IP address: registry, origin AS, RPKI state, self-published location and reverse DNS, from open data kept on your own disk"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+authors = [{ name = "Justin Capella" }]
+classifiers = ["Development Status :: 2 - Pre-Alpha", "Typing :: Typed"]
+# Sibling projects, not published: README.md says how to install them.
+dependencies = ["bgpspy"]
+
+[project.optional-dependencies]
+rdns = ["namespy"]
+rdap = ["registrata"]
+dev = ["pytest", "ruff", "mypy", "build"]
+
+[project.scripts]
+addrspy = "addrspy.cli:main"
+
+[tool.hatch.version]
+path = "addrspy/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["addrspy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../bgpspy", "../namespy", "../pyrwhois/src", "../idnawire"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "N", "UP", "SIM", "C4", "PT", "RUF", "S", "RET", "ARG"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S311", "ARG001", "ARG002"]
+
+[tool.mypy]
+strict_bytes = true
+python_version = "3.12"
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+ignore_missing_imports = true
+mypy_path = "../bgpspy"

@@ -1,0 +1,48 @@
+# addrspy
+
+What is known about an IP address, from open data kept on your own disk: the registry that delegated it and the holder's registration country, the announced prefix and origin AS, the AS name, the RPKI state of that announcement, and the location the operator publishes. Reverse DNS and a registry (RDAP) lookup are available on request.
+
+This is pre-alpha. It is not a GeoIP database: the registration country is where the holder registered, not where the address is used, and a location appears only where an operator publishes a geofeed.
+
+## Install
+
+Python 3.12 or newer. `addrspy` builds on sibling projects that are not on a package index, so install them from checkouts beside this one:
+
+    pip install -e ../bgpspy -e .
+    pip install -e ../namespy                        # for --rdns
+    pip install -e ../idnawire -e ../pyrwhois        # for --rdap
+
+## Use
+
+    addrspy update                 # delegated, bgp, asnames
+    addrspy update vrp             # RPKI state (about 109 MB)
+    addrspy update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
+    addrspy lookup 1.1.1.1
+    addrspy lookup --json --rdns --rdap 1.1.1.1
+    addrspy lookup --rdns --dns-server 1.1.1.1 8.8.8.8   # if resolving from the root is blocked
+    addrspy status
+    addrspy sources                # URLs and terms
+
+Data goes to `--dir`, else `ADDRSPY_DIR`, else the user cache directory. `addrspy load DATASET FILE...` loads files you already have. Lookups are offline unless `--rdns` or `--rdap` is given; `lookup --rdap` and `--rdns` send the address to a DNS server or a registry.
+
+In Python:
+
+```python
+from addrspy.enrich import enrich
+from addrspy.store import Store
+
+with Store("addrspy.sqlite") as store:
+    print(enrich(store, "1.1.1.1").to_dict())
+```
+
+## Data and terms
+
+No data ships with this package. Each dataset is downloaded by you from its publisher and is used under that publisher's terms; several restrict redistribution. Do not redistribute the store without checking them. RFC 9632 section 6 advises against publishing aggregated geofeed data.
+
+## Limits
+
+- One route source, RIPE RIS whois (or an MRT RIB through `addrspy.sources.riswhois.from_mrt`). It shows what those collectors saw.
+- An announcement whose origin is an AS set is shown with no origin.
+- Geofeed RPKI signatures (RFC 9632 section 5) are not verified.
+- No RPKI validation of its own: `vrp` is another validator's output.
+- Nothing has been run against the full published datasets yet, so load time, store size and memory use are unmeasured.
