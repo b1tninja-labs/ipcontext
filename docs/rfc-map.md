@@ -10,6 +10,7 @@ Status checked with the `rfc_info` tool of the `primarysource` MCP server on 202
 | RFC 6396 | Proposed Standard | MRT RIB input, parsed by `bgpspy.archive` |
 | RFC 9083 (STD 95) | Internet Standard | RDAP responses, read by `registrata` |
 | RFC 1035 (STD 13), RFC 3596 (STD 88) | Internet Standard | reverse DNS names, resolved by `namespy` |
+| RFC 5782 | Informational | DNS blocklists: name form (section 2.1), the test entries and the self-check (section 5), answers in 127/8 (sections 2.3 and 7), the operator can read query volume (section 7); sections 1 to 7 read; section 2.4 (IPv6 names) is read and not implemented; section 8 (references) not read |
 | RFC 9877 | Proposed Standard | RDAP geofeed link; not implemented, text not read here |
 
 Not RFCs:

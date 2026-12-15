@@ -42,6 +42,10 @@ A Where cell marked `(to be written)` names the test that will pin the row once 
 | `lookup.rpki-state` | RFC 6811 section 2, through bgpspy | `[ok]` | `tests/test_enrich.py::test_longest_prefix_wins_and_a_longer_announcement_is_invalid` | M2 |
 | `lookup.widely-seen-route` | project policy: at least 10 peers, else the most specific | `[ok]` | `tests/test_enrich.py::test_a_barely_seen_more_specific_does_not_hide_the_route`, `tests/test_enrich.py::test_a_barely_seen_route_is_still_used_when_there_is_no_other` | M1 |
 | `live.reverse_dns()` | RFC 1035 section 3.5; RFC 3596 section 2.5, through namespy | `[part]` | `tests/test_live.py::test_reverse_dns`, `tests/test_live.py::test_reverse_dns_failure`; never answered against a real server | M3 |
+| `live.dnsbl()` | RFC 5782 sections 2.1 and 5: reversed octets then the zone; a zone is used only if 127.0.0.2 is listed and 127.0.0.1 is not; an answer outside 127/8 is not a listing; IPv4 and public addresses only | `[ok]` | `tests/test_dnsbl.py::test_the_name_is_the_reversed_octets_then_the_zone`, `tests/test_dnsbl.py::test_a_zone_that_lists_everything_is_unusable_and_its_answer_is_not_read`, `tests/test_dnsbl.py::test_an_answer_outside_127_8_is_not_a_listing`, `tests/test_dnsbl.py::test_a_non_public_address_is_never_sent` | M3 |
+| `live.dnsbl.unavailable` | a zone that cannot be asked is `unavailable` and never "not listed"; the reason is a closed word | `[ok]` | `tests/test_dnsbl.py::test_a_zone_that_cannot_be_asked_is_unavailable_and_never_not_listed`, `tests/test_dnsbl.py::test_the_reason_is_a_closed_word_and_leaks_no_address_or_path` | M3 |
+| `cli.dnsbl` | `--dnsbl ZONE` repeated, no default zones, nothing sent without the flag; the answer is the list's own and is not interpreted | `[ok]` | `tests/test_dnsbl.py::test_the_command_sends_nothing_without_the_flag`, `tests/test_dnsbl.py::test_the_command_says_listed_not_listed_and_unusable_in_words` | M3 |
+| `dnsbl.ipv6` | RFC 5782 section 2.4 nibble names | `[no]` | not asked; few lists publish IPv6 names, and the answer says so | M4 |
 | `live.rdap()` | RFC 9083, through registrata | `[ok]` | `tests/test_live.py::test_rdap`, `tests/test_live.py::test_rdap_failures` | M3 |
 | `cli.main()` | load, update, status, sources, lookup | `[ok]` | `tests/test_enrich.py::test_a_bad_file_keeps_what_was_loaded`, `tests/test_enrich.py::test_bad_input_is_an_error_not_a_traceback` | M1 |
 
@@ -95,6 +99,7 @@ Proposed 2026-12-14. All offline, standard library only.
 - `dbip`: 7.5 million ranges; 84 s, 41 MB peak.
 - `geofeed`: 458,270 entries from 5,577 of 6,446 feeds; 17 minutes, 5.5 GB peak.
 - `rdap`: one lookup of 1.1.1.1.
+- `dnsbl` (2026-12-15): one real zone, `b.barracudacentral.org`, through 1.1.1.1: it passed the self-check (127.0.0.2 listed, 127.0.0.1 not) and 8.8.8.8 came back not listed. Root resolution is blocked on that network, so `--dns-server` was needed. Spamhaus's zen, SORBS and SpamCop gave no answer for the test entry from that network, reason unknown. A real listing of a real address was not seen.
 - `aws`: 17,954 entries merged to 11,597 prefixes from `ip-ranges.json` 2026-12-15; a second update 0.7 s (conditional request).
 - `gcp`, `oci`, `github`, `cloudflare`, `fastly`, `tor` (2026-12-15): 1,169, 1,121, 7,894, 22, 24 and 1,362 entries; all seven provider datasets 12.7 s. `fastly` and `github` send no `Last-Modified`, so they are undated.
 - `vrp` and a full MRT RIB: not run.
