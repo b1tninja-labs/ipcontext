@@ -89,6 +89,12 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
             or "location withheld"
         )
         lines.append(f"  operator says {where} ({place.prefix})")
+    for cloud in found.cloud:
+        regions = f" in {', '.join(cloud.regions)}" if cloud.regions else ""
+        lines.append(
+            f"  published   {cloud.provider} {', '.join(cloud.services)}{regions} ({cloud.prefix})"
+            " - a published range, not who is using the address"
+        )
     if guess := found.estimate:
         where = ", ".join(part for part in (guess.city, guess.region, guess.country) if part)
         point = ""

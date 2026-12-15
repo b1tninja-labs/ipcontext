@@ -57,7 +57,7 @@ def run(store: Store, tmp_path: Path, web: Web, names: list[str] | None = None) 
 
 def test_registry() -> None:
     assert update.DEFAULT_DATASETS == ("delegated", "bgp", "asnames")
-    assert set(update.DATASETS) == {"delegated", "bgp", "asnames", "vrp", "geofeed", "dbip"}
+    assert set(update.DATASETS) == {"delegated", "bgp", "asnames", "vrp", "aws", "geofeed", "dbip"}
     for dataset in update.DATASETS.values():
         assert dataset.terms
         assert all(url.startswith("https://") for url in dataset.urls)

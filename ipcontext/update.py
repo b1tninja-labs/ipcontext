@@ -91,6 +91,12 @@ DATASETS: Mapping[str, Dataset] = {
             512 << 20,
         ),
         Dataset(
+            "aws",
+            ("https://ip-ranges.amazonaws.com/ip-ranges.json",),
+            "AWS's published IP ranges; Amazon's terms apply. They say who publishes a prefix, not who is using an address in it.",
+            64 << 20,
+        ),
+        Dataset(
             "geofeed",
             (
                 "https://ftp.ripe.net/ripe/dbase/split/ripe.db.inetnum.gz",
@@ -318,8 +324,8 @@ def _load(
         ranges = (r for path in paths for r in _not_empty(parse(_lines(path)), path.name))
         return store.replace_ranges(name, ranges, source=source, data_date=data_date), None
 
-    if name == "vrp":
-        parse = _parser("vrps").parse
+    if name in ("vrp", "aws"):
+        parse = _parser("vrps" if name == "vrp" else "aws").parse
 
         def parsed(path: Path) -> Iterable[Any]:
             with _open(path) as raw:

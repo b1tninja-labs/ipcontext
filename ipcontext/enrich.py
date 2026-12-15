@@ -9,6 +9,7 @@ from typing import Any
 from bgpspy.validate.origin import Vrp, rov_state
 
 from ipcontext.records import Network, Record
+from ipcontext.sources import aws
 from ipcontext.sources.dbip import ATTRIBUTION
 from ipcontext.store import Store
 
@@ -67,6 +68,21 @@ class Estimate:
 
 
 @dataclass(frozen=True, slots=True)
+class Cloud:
+    """A cloud provider's published range that holds the address.
+
+    This says who *publishes* the prefix and for which services and Regions, not who is using the
+    address: an EC2 address is some customer's. `prefix` is the most specific range that held it;
+    `services` and `regions` are everything every holding range lists.
+    """
+
+    provider: str
+    prefix: str
+    services: tuple[str, ...]
+    regions: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Enrichment:
     address: str
     scope: str | None
@@ -75,6 +91,8 @@ class Enrichment:
     route: Route | None
     location: Location | None
     estimate: Estimate | None
+    cloud: tuple[Cloud, ...]
+    """One entry per provider whose published ranges hold the address; empty when none do."""
     data: dict[str, str]
     """Each dataset consulted, with its data date or else the time it was loaded."""
 
@@ -96,7 +114,7 @@ def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment
         addr = mapped
     scope = scope_of(addr)
     if scope is not None:
-        return Enrichment(str(addr), scope, None, None, None, None, {})
+        return Enrichment(str(addr), scope, None, None, None, None, (), {})
     loaded = store.datasets()
     return Enrichment(
         str(addr),
@@ -105,6 +123,7 @@ def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment
         _route(store, addr, rpki="vrp" in loaded),
         _location(store, addr),
         _estimate(store, addr),
+        _cloud(store, addr),
         {name: info.data_date or info.loaded_at for name, info in loaded.items()},
     )
 
@@ -157,6 +176,22 @@ def _location(store: Store, addr: IPv4Address | IPv6Address) -> Location | None:
     for network, data in store.covering("geofeed", addr):
         return Location(str(network), data["country"], data["region"], data["city"])
     return None
+
+
+def _cloud(store: Store, addr: IPv4Address | IPv6Address) -> tuple[Cloud, ...]:
+    """Every provider dataset's answer for the address. A dataset that is not loaded has none."""
+    found = []
+    for provider in ("aws",):
+        covering = store.covering(provider, addr)
+        if not covering:
+            continue
+        services = {s for _, data in covering for s in data["services"]}
+        services = services - {aws.GENERIC} or services  # the catch-all, unless it is all there is
+        regions = {r for _, data in covering for r in data["regions"]}
+        found.append(
+            Cloud(provider, str(covering[0][0]), tuple(sorted(services)), tuple(sorted(regions)))
+        )
+    return tuple(found)
 
 
 def _estimate(store: Store, addr: IPv4Address | IPv6Address) -> Estimate | None:

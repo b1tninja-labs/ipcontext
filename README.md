@@ -16,6 +16,7 @@ Python 3.12 or newer.
     ipcontext update                 # delegated, bgp, asnames
     ipcontext update vrp             # RPKI state (about 109 MB)
     ipcontext update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
+    ipcontext update aws             # AWS's published ranges: which service and Region publish a prefix (about 3 MB)
     ipcontext update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
     ipcontext lookup 1.1.1.1
     ipcontext lookup --json --rdns --rdap 1.1.1.1
@@ -41,6 +42,7 @@ No data ships with this package. Each dataset is downloaded by you from its publ
 
 ## Limits
 
+- A cloud provider's published range says who publishes a prefix and for which services and Regions, not who is using an address in it: an EC2 address belongs to some customer. The `aws` file lists one prefix under several services, so "EC2, S3" means the range is in both lists, not that the address is both.
 - A route seen by fewer than 10 peers is passed over for a shorter, widely seen one. The threshold is this project's choice.
 - One route source, RIPE RIS whois (or an MRT RIB through `ipcontext.sources.riswhois.from_mrt`). It shows what those collectors saw.
 - An announcement whose origin is an AS set is shown with no origin.

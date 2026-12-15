@@ -16,4 +16,5 @@ Not RFCs:
 
 - RIR Statistics Exchange Format: <https://ftp.ripe.net/pub/stats/ripencc/RIR-Statistics-Exchange-Format.txt>. The published files also carry `reserved` records, `iana` rows and `nro` headers that it does not list.
 - RIS whois dumps: the column format is stated in the header of <https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz>.
+- AWS published ranges: <https://docs.aws.amazon.com/vpc/latest/userguide/aws-ip-ranges.html>, the file <https://ip-ranges.amazonaws.com/ip-ranges.json>. Members and the repeat-per-service shape were checked against the 2026-12 file. The documentation page was not read for terms beyond the file's own.
 - DB-IP IP to City Lite: <https://db-ip.com/db/download/ip-to-city-lite>, CC BY 4.0. Columns were checked against the 2026-12 file.
