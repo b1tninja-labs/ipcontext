@@ -95,6 +95,11 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
             f"  published   {cloud.provider} {', '.join(cloud.services)}{regions} ({cloud.prefix})"
             " - a published range, not who is using the address"
         )
+    if found.relay:
+        lines.append(
+            f"  relay       Tor exit relay ({found.relay.prefix})"
+            " - on the Tor Project's published exit list; relays change hourly"
+        )
     if guess := found.estimate:
         where = ", ".join(part for part in (guess.city, guess.region, guess.country) if part)
         point = ""

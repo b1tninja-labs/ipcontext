@@ -23,6 +23,11 @@ A Where cell marked `(to be written)` names the test that will pin the row once 
 | `sources.geofeed.references()` | RFC 9632 section 3 | `[ok]` | `tests/test_geofeed.py::test_references`, `tests/test_dbip.py::test_a_geofeed_object_with_other_bytes_in_it_is_still_read` | M2 |
 | `sources.geofeed.collect()` | RFC 9632 sections 4 and 6 | `[ok]` | `tests/test_geofeed.py::test_collect_restricts_and_fetches_once`, `tests/test_geofeed.py::test_collect_most_specific_object_wins` | M2 |
 | `sources.aws.parse()` | AWS `ip-ranges.json`: merged per prefix, both families; a non-file or empty document raises | `[ok]` | `tests/test_aws.py::test_parse_merges_services_per_prefix_and_reads_both_families`, `tests/test_aws.py::test_a_document_that_is_not_the_file_raises_so_a_failed_download_replaces_nothing`, `tests/test_aws.py::test_a_file_with_an_empty_prefix_list_raises_rather_than_loading_nothing` | M2 |
+| `sources.gcp.parse()` | Google Cloud `cloud.json`: `ipv4Prefix`/`ipv6Prefix`, `service`, `scope`; a non-file or empty document raises | `[ok]` | `tests/test_providers.py::test_gcp_merges_regions_per_prefix_and_reads_both_families`, `tests/test_providers.py::test_a_document_that_is_not_the_file_or_holds_nothing_raises` | M2 |
+| `sources.oci.parse()` | Oracle `public_ip_ranges.json`: `regions` holding `cidrs` with `tags` | `[ok]` | `tests/test_providers.py::test_oci_reads_the_region_a_prefix_sits_under_and_its_tags` | M2 |
+| `sources.github.parse()` | GitHub `/meta`: each list member of CIDR strings is a purpose; the rest is ignored | `[ok]` | `tests/test_providers.py::test_github_uses_the_key_as_the_purpose_and_skips_what_is_not_a_range`, `tests/test_providers.py::test_a_range_listed_under_two_purposes_keeps_both` | M2 |
+| `sources.fastly.parse()`, `sources.cloudflare.parse()` | proxy ranges, no service or Region; labelled `EDGE` by this project | `[ok]` | `tests/test_providers.py::test_fastly_reads_both_lists_and_labels_them_edge`, `tests/test_providers.py::test_cloudflare_reads_plain_lines_skipping_comments_blanks_and_junk` | M2 |
+| `sources.tor.parse()` | the Tor Project's bulk exit list: addresses become host prefixes | `[ok]` | `tests/test_providers.py::test_tor_lists_addresses_as_host_prefixes` | M2 |
 | `sources.dbip.parse()` | DB-IP "IP to City Lite" CSV | `[ok]` | `tests/test_dbip.py::test_range_lookup`, `tests/test_dbip.py::test_gaps_and_unknown_ranges_give_nothing` | M2 |
 
 ### Lookup
@@ -31,6 +36,8 @@ A Where cell marked `(to be written)` names the test that will pin the row once 
 |---|---|---|---|---|
 | `enrich.enrich()` | joins the loaded datasets; longest prefix wins (RFC 8805 section 2.1) | `[ok]` | `tests/test_enrich.py::test_joins_registration_route_name_and_rpki`, `tests/test_enrich.py::test_ipv6_and_mapped_addresses` | M1 |
 | `enrich.cloud` | published provider ranges: every holding prefix counts, the catch-all `AMAZON` only when alone, never for a non-global address; says who publishes a prefix, not who uses the address | `[ok]` | `tests/test_aws.py::test_every_containing_prefix_counts_not_only_the_longest`, `tests/test_aws.py::test_the_catch_all_is_left_out_when_something_more_specific_matched`, `tests/test_aws.py::test_a_private_address_is_not_looked_up` | M2 |
+| `enrich.cloud` (several providers) | one entry per provider in a fixed order; the catch-all rule is `aws` only; an unloaded provider is silent | `[ok]` | `tests/test_providers.py::test_an_address_in_several_providers_ranges_gets_one_entry_each_in_a_fixed_order`, `tests/test_providers.py::test_only_the_amazon_umbrella_is_dropped_and_only_for_aws` | M2 |
+| `enrich.relay` | on the Tor exit list as of its date; not for a private address; absent when the list is not loaded | `[ok]` | `tests/test_providers.py::test_the_tor_exit_list_says_so_with_the_date_of_the_list`, `tests/test_providers.py::test_a_private_address_gets_neither` | M2 |
 | `enrich.scope_of()` | non-global addresses are not looked up | `[ok]` | `tests/test_enrich.py::test_private_addresses_are_not_looked_up` | M1 |
 | `lookup.rpki-state` | RFC 6811 section 2, through bgpspy | `[ok]` | `tests/test_enrich.py::test_longest_prefix_wins_and_a_longer_announcement_is_invalid` | M2 |
 | `lookup.widely-seen-route` | project policy: at least 10 peers, else the most specific | `[ok]` | `tests/test_enrich.py::test_a_barely_seen_more_specific_does_not_hide_the_route`, `tests/test_enrich.py::test_a_barely_seen_route_is_still_used_when_there_is_no_other` | M1 |
@@ -89,4 +96,5 @@ Proposed 2026-12-14. All offline, standard library only.
 - `geofeed`: 458,270 entries from 5,577 of 6,446 feeds; 17 minutes, 5.5 GB peak.
 - `rdap`: one lookup of 1.1.1.1.
 - `aws`: 17,954 entries merged to 11,597 prefixes from `ip-ranges.json` 2026-12-15; a second update 0.7 s (conditional request).
+- `gcp`, `oci`, `github`, `cloudflare`, `fastly`, `tor` (2026-12-15): 1,169, 1,121, 7,894, 22, 24 and 1,362 entries; all seven provider datasets 12.7 s. `fastly` and `github` send no `Last-Modified`, so they are undated.
 - `vrp` and a full MRT RIB: not run.

@@ -97,6 +97,42 @@ DATASETS: Mapping[str, Dataset] = {
             64 << 20,
         ),
         Dataset(
+            "gcp",
+            ("https://www.gstatic.com/ipranges/cloud.json",),
+            "Google Cloud's published IP ranges; Google's terms apply. They say who publishes a prefix, not who uses an address in it.",
+            16 << 20,
+        ),
+        Dataset(
+            "oci",
+            ("https://docs.oracle.com/iaas/tools/public_ip_ranges.json",),
+            "Oracle Cloud's published IP ranges; Oracle's terms apply. They say who publishes a prefix, not who uses an address in it.",
+            16 << 20,
+        ),
+        Dataset(
+            "github",
+            ("https://api.github.com/meta",),
+            "GitHub's published IP ranges (api.github.com/meta); GitHub's terms apply. `actions` covers GitHub-hosted runners.",
+            16 << 20,
+        ),
+        Dataset(
+            "cloudflare",
+            ("https://www.cloudflare.com/ips-v4", "https://www.cloudflare.com/ips-v6"),
+            "Cloudflare's published proxy ranges; Cloudflare's terms apply. Both lists are needed.",
+            1 << 20,
+        ),
+        Dataset(
+            "fastly",
+            ("https://api.fastly.com/public-ip-list",),
+            "Fastly's published proxy ranges; Fastly's terms apply.",
+            1 << 20,
+        ),
+        Dataset(
+            "tor",
+            ("https://check.torproject.org/torbulkexitlist",),
+            "The Tor Project's exit list: an address is an exit relay as of the list's date, and relays change hourly.",
+            8 << 20,
+        ),
+        Dataset(
             "geofeed",
             (
                 "https://ftp.ripe.net/ripe/dbase/split/ripe.db.inetnum.gz",
@@ -116,6 +152,17 @@ DATASETS: Mapping[str, Dataset] = {
         ),
     )
 }
+
+# How each prefix dataset is read: a JSON document (all of it, as bytes) or text lines.
+_JSON = {
+    "vrp": "vrps",
+    "aws": "aws",
+    "gcp": "gcp",
+    "oci": "oci",
+    "github": "github",
+    "fastly": "fastly",
+}
+_TEXT = {"delegated": "delegated", "bgp": "riswhois", "cloudflare": "cloudflare", "tor": "tor"}
 
 DEFAULT_DATASETS: tuple[str, ...] = tuple(name for name, d in DATASETS.items() if d.default)
 
@@ -324,15 +371,15 @@ def _load(
         ranges = (r for path in paths for r in _not_empty(parse(_lines(path)), path.name))
         return store.replace_ranges(name, ranges, source=source, data_date=data_date), None
 
-    if name in ("vrp", "aws"):
-        parse = _parser("vrps" if name == "vrp" else "aws").parse
+    if name in _JSON:
+        parse = _parser(_JSON[name]).parse
 
         def parsed(path: Path) -> Iterable[Any]:
             with _open(path) as raw:
                 return cast("Iterable[Any]", parse(raw.read()))
 
     else:
-        parse = _parser({"delegated": "delegated", "bgp": "riswhois"}[name]).parse
+        parse = _parser(_TEXT[name]).parse
 
         def parsed(path: Path) -> Iterable[Any]:
             return cast("Iterable[Any]", parse(_lines(path)))

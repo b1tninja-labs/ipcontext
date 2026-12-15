@@ -13,6 +13,12 @@ from ipcontext.sources import aws
 from ipcontext.sources.dbip import ATTRIBUTION
 from ipcontext.store import Store
 
+PROVIDERS = ("aws", "gcp", "oci", "github", "cloudflare", "fastly")
+"""The published-range datasets, in the order an answer lists them."""
+
+CATCH_ALL = {"aws": aws.GENERIC}
+"""A provider whose file repeats every range under one umbrella service, which is dropped when something more specific matched."""
+
 MIN_PEERS = 10
 """A route seen by fewer collector peers gives way to a shorter one seen by at least this many."""
 
@@ -83,6 +89,17 @@ class Cloud:
 
 
 @dataclass(frozen=True, slots=True)
+class Relay:
+    """An address on a published list of relays. Today that is the Tor Project's exit list.
+
+    It says the address was an exit relay when the list was made, not that it is now or was before.
+    """
+
+    kind: str
+    prefix: str
+
+
+@dataclass(frozen=True, slots=True)
 class Enrichment:
     address: str
     scope: str | None
@@ -93,6 +110,7 @@ class Enrichment:
     estimate: Estimate | None
     cloud: tuple[Cloud, ...]
     """One entry per provider whose published ranges hold the address; empty when none do."""
+    relay: Relay | None
     data: dict[str, str]
     """Each dataset consulted, with its data date or else the time it was loaded."""
 
@@ -114,7 +132,7 @@ def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment
         addr = mapped
     scope = scope_of(addr)
     if scope is not None:
-        return Enrichment(str(addr), scope, None, None, None, None, (), {})
+        return Enrichment(str(addr), scope, None, None, None, None, (), None, {})
     loaded = store.datasets()
     return Enrichment(
         str(addr),
@@ -124,6 +142,7 @@ def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment
         _location(store, addr),
         _estimate(store, addr),
         _cloud(store, addr),
+        _relay(store, addr),
         {name: info.data_date or info.loaded_at for name, info in loaded.items()},
     )
 
@@ -181,17 +200,25 @@ def _location(store: Store, addr: IPv4Address | IPv6Address) -> Location | None:
 def _cloud(store: Store, addr: IPv4Address | IPv6Address) -> tuple[Cloud, ...]:
     """Every provider dataset's answer for the address. A dataset that is not loaded has none."""
     found = []
-    for provider in ("aws",):
+    for provider in PROVIDERS:
         covering = store.covering(provider, addr)
         if not covering:
             continue
         services = {s for _, data in covering for s in data["services"]}
-        services = services - {aws.GENERIC} or services  # the catch-all, unless it is all there is
+        generic = CATCH_ALL.get(provider)
+        if generic is not None:
+            services = services - {generic} or services  # the catch-all, unless it is all there is
         regions = {r for _, data in covering for r in data["regions"]}
         found.append(
             Cloud(provider, str(covering[0][0]), tuple(sorted(services)), tuple(sorted(regions)))
         )
     return tuple(found)
+
+
+def _relay(store: Store, addr: IPv4Address | IPv6Address) -> Relay | None:
+    for network, _ in store.covering("tor", addr):
+        return Relay("tor-exit", str(network))
+    return None
 
 
 def _estimate(store: Store, addr: IPv4Address | IPv6Address) -> Estimate | None:
