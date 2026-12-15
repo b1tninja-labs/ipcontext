@@ -16,6 +16,7 @@ dependencies = ["bgpspy>=0.0.1"]
 [project.optional-dependencies]
 rdns = ["namespy>=0.1"]
 rdap = ["registrata>=0.1"]
+mcp = ["mcp>=1.9"]
 dev = ["pytest", "ruff", "mypy", "build"]
 
 [project.urls]
@@ -24,6 +25,7 @@ Issues = "https://github.com/b1tninja-labs/ipcontext/issues"
 
 [project.scripts]
 ipcontext = "ipcontext.cli:main"
+ipcontext-mcp = "ipcontext.mcp_server:main"
 
 [tool.hatch.version]
 path = "ipcontext/__init__.py"

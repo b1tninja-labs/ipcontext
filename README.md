@@ -35,6 +35,10 @@ with Store("ipcontext.sqlite") as store:
     print(enrich(store, "1.1.1.1").to_dict())
 ```
 
+## MCP server
+
+`pip install "ipcontext[mcp]"` adds `ipcontext-mcp`, a Model Context Protocol server over stdio with two read-only tools, `lookup` (one address) and `lookup_many` (at most 50), answering from the store that `ipcontext update` filled (`--dir` or `IPCONTEXT_DIR`). It is offline unless you start it with `--rdns` or `--rdap`; a client cannot turn those on. Everything it returns is third-party data and untrusted. Configure it as a stdio server in your MCP client with the command `ipcontext-mcp`.
+
 ## Data and terms
 
 No data ships with this package. Each dataset is downloaded by you from its publisher and is used under that publisher's terms; several restrict redistribution. Do not redistribute the store without checking them. RFC 9632 section 6 advises against publishing aggregated geofeed data.
