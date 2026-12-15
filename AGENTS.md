@@ -36,4 +36,4 @@ Run every command from this directory. The siblings `bgpspy`, `namespy`, `pyrwho
 - A geofeed is not refetched within a week (RFC 9632 section 6).
 - Protocol claims come from the `rfc_*` tools, not memory.
 - Commit messages carry no `Co-Authored-By` or other AI attribution; the identity is the git-config noreply address.
-- Do not push, publish or change repository visibility without the owner's word. A release is a `v*` tag (`.github/workflows/release.yml`).
+- Do not push, publish or change repository visibility without the owner's word. A release is a `v*` tag (`.github/workflows/publish.yml`).
