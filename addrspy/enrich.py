@@ -8,8 +8,11 @@ from typing import Any
 
 from bgpspy.validate.origin import Vrp, rov_state
 
-from addrspy.records import Network
+from addrspy.records import Network, Record
 from addrspy.store import Store
+
+MIN_PEERS = 10
+"""A route seen by fewer collector peers gives way to a shorter one seen by at least this many."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,16 +100,30 @@ def _registration(store: Store, addr: IPv4Address | IPv6Address) -> Registration
     return None
 
 
+def _best_route(covering: list[Record]) -> Record | None:
+    """The most specific widely seen route, else the most specific one there is.
+
+    A leak or a more-specific known to a few peers would otherwise hide the route that the rest of
+    the table uses. A route with no origin (an AS set) carries no peer count and is taken as it is.
+    """
+    for network, data in covering:
+        if not data["origins"] or max(peers for _, peers in data["origins"]) >= MIN_PEERS:
+            return network, data
+    return covering[0] if covering else None
+
+
 def _route(store: Store, addr: IPv4Address | IPv6Address, *, rpki: bool) -> Route | None:
-    for network, data in store.covering("bgp", addr):
-        vrps = _vrps(store, network) if rpki else []
-        origins = []
-        for asn, peers in data["origins"]:
-            known = store.key("asnames", asn)
-            state = rov_state(network, asn, vrps).state.value if rpki else None
-            origins.append(Origin(asn, known["name"] if known else None, peers, state))
-        return Route(str(network), tuple(origins))
-    return None
+    best = _best_route(store.covering("bgp", addr))
+    if best is None:
+        return None
+    network, data = best
+    vrps = _vrps(store, network) if rpki else []
+    origins = []
+    for asn, peers in data["origins"]:
+        known = store.key("asnames", asn)
+        state = rov_state(network, asn, vrps).state.value if rpki else None
+        origins.append(Origin(asn, known["name"] if known else None, peers, state))
+    return Route(str(network), tuple(origins))
 
 
 def _vrps(store: Store, route: Network) -> list[Vrp]:

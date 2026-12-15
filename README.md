@@ -41,8 +41,9 @@ No data ships with this package. Each dataset is downloaded by you from its publ
 
 ## Limits
 
+- A route seen by fewer than 10 peers is passed over for a shorter, widely seen one. The threshold is this project's choice.
 - One route source, RIPE RIS whois (or an MRT RIB through `addrspy.sources.riswhois.from_mrt`). It shows what those collectors saw.
 - An announcement whose origin is an AS set is shown with no origin.
 - Geofeed RPKI signatures (RFC 9632 section 5) are not verified.
 - No RPKI validation of its own: `vrp` is another validator's output.
-- Nothing has been run against the full published datasets yet, so load time, store size and memory use are unmeasured.
+- The default datasets on 2026-12-14: 0.67 million delegation, 1.57 million route and 0.12 million AS name entries; `update` took 51 s, peaked at 708 MB of memory and made a 238 MB store (Windows 11, Python 3.14). `vrp` and `geofeed` have not been run on published data.

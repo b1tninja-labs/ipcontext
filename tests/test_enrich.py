@@ -21,6 +21,8 @@ ripencc|SE|ipv6|2001:db8::|32|20200102|allocated|x
 RISWHOIS = """% comment
 64496\t192.0.2.0/24\t300
 64497\t192.0.2.0/25\t12
+64497\t192.0.2.128/26\t2
+64497\t2001:db8:1::/48\t1
 64496\t2001:db8::/32\t50
 """
 VRPS = json.dumps({"roas": [{"prefix": "192.0.2.0/24", "maxLength": 24, "asn": "AS64496"}]})
@@ -101,3 +103,19 @@ def test_a_bad_file_keeps_what_was_loaded(loaded: Path, tmp_path: Path) -> None:
 def test_bad_input_is_an_error_not_a_traceback(tmp_path: Path) -> None:
     assert main(["--dir", str(tmp_path), "lookup", "nonsense"]) == 2
     assert main(["--dir", str(tmp_path), "load", "nonsense", __file__]) == 1
+
+
+def test_a_barely_seen_more_specific_does_not_hide_the_route(loaded: Path) -> None:
+    with Store(loaded / "addrspy.sqlite") as store:
+        found = enrich(store, "192.0.2.150")
+        six = enrich(store, "2001:db8:1::1")
+    assert found.route is not None
+    assert found.route.prefix == "192.0.2.0/24"
+    assert six.route is not None
+    assert six.route.prefix == "2001:db8::/32"
+
+
+def test_a_barely_seen_route_is_still_used_when_there_is_no_other() -> None:
+    only = [(ip_network("192.0.2.0/24"), {"origins": [[64496, 1]]})]
+    assert enrich_module._best_route(only) == only[0]
+    assert enrich_module._best_route([]) is None
