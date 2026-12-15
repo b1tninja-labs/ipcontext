@@ -61,7 +61,7 @@ Proposed 2026-12-14. All offline, standard library only.
 | `tools.group` | collapse many addresses into shared announced prefixes with counts, one lookup per prefix | `[ ]` | `tests/test_tools.py::test_group` (to be written) | M5 |
 | `tools.merge` | smallest equivalent CIDR list; subtract one set from another | `[ ]` | `tests/test_tools.py::test_merge` (to be written) | M5 |
 | `cli.bulk-input` | addresses from a file or pipe, extracted from log lines; table, CSV and JSON output | `[ ]` | `tests/test_cli.py::test_bulk_input` (to be written) | M5 |
-| `mcp.server` | optional MCP server with the same operations, offline unless a live lookup is asked for | `[ ]` | `tests/test_mcp.py::test_tools_listed` (to be written) | M6 |
+| `mcp.server` | optional MCP server with the same operations, offline unless a live lookup is asked for | `[part]` | `tests/test_mcp_server.py::test_tools_listed`, `tests/test_mcp_server.py::test_no_network_unless_started_with_the_flags`; `lookup` and `lookup_many` only: the `tools.*` operations are not registered yet (`PURE_TOOLS` hook in `ipcontext/mcp_server.py`) | M6 |
 
 ## 2. Milestones
 
