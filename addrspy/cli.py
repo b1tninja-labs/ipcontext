@@ -89,10 +89,18 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
             or "location withheld"
         )
         lines.append(f"  operator says {where} ({place.prefix})")
+    if guess := found.estimate:
+        where = ", ".join(part for part in (guess.city, guess.region, guess.country) if part)
+        point = ""
+        if guess.latitude is not None and guess.longitude is not None:
+            point = f" [{guess.latitude:.3f}, {guess.longitude:.3f}]"
+        lines.append(f"  estimated   {where}{point}")
     for key, value in extra.items():
         lines.append(f"  {key:<11} {value}")
     if len(lines) == 1:
         lines.append("  nothing known" if found.data else "  no data loaded: run `addrspy update`")
+    if found.estimate:
+        lines.append(f"  {found.estimate.attribution}")
     return "\n".join(lines)
 
 
@@ -140,7 +148,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"addrspy: {exc}", file=sys.stderr)
                 return 2
             for result in results:
-                print(f"{result.name}: {result.error or f'{result.rows} entries'}")
+                note = f" ({result.note})" if result.note else ""
+                print(f"{result.name}: {result.error or f'{result.rows} entries{note}'}")
             return 1 if any(result.error for result in results) else 0
         if args.command == "load":
             try:

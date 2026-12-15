@@ -9,6 +9,7 @@ from typing import Any
 from bgpspy.validate.origin import Vrp, rov_state
 
 from addrspy.records import Network, Record
+from addrspy.sources.dbip import ATTRIBUTION
 from addrspy.store import Store
 
 MIN_PEERS = 10
@@ -52,6 +53,20 @@ class Location:
 
 
 @dataclass(frozen=True, slots=True)
+class Estimate:
+    """A third party's estimate (DB-IP Lite). Show `attribution` wherever this is shown."""
+
+    first: str
+    last: str
+    country: str
+    region: str | None
+    city: str | None
+    latitude: float | None
+    longitude: float | None
+    attribution: str
+
+
+@dataclass(frozen=True, slots=True)
 class Enrichment:
     address: str
     scope: str | None
@@ -59,6 +74,7 @@ class Enrichment:
     registration: Registration | None
     route: Route | None
     location: Location | None
+    estimate: Estimate | None
     data: dict[str, str]
     """Each dataset consulted, with its data date or else the time it was loaded."""
 
@@ -80,7 +96,7 @@ def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment
         addr = mapped
     scope = scope_of(addr)
     if scope is not None:
-        return Enrichment(str(addr), scope, None, None, None, {})
+        return Enrichment(str(addr), scope, None, None, None, None, {})
     loaded = store.datasets()
     return Enrichment(
         str(addr),
@@ -88,6 +104,7 @@ def enrich(store: Store, address: str | IPv4Address | IPv6Address) -> Enrichment
         _registration(store, addr),
         _route(store, addr, rpki="vrp" in loaded),
         _location(store, addr),
+        _estimate(store, addr),
         {name: info.data_date or info.loaded_at for name, info in loaded.items()},
     )
 
@@ -140,3 +157,11 @@ def _location(store: Store, addr: IPv4Address | IPv6Address) -> Location | None:
     for network, data in store.covering("geofeed", addr):
         return Location(str(network), data["country"], data["region"], data["city"])
     return None
+
+
+def _estimate(store: Store, addr: IPv4Address | IPv6Address) -> Estimate | None:
+    found = store.range_of("dbip", addr)
+    if found is None:
+        return None
+    first, last, data = found
+    return Estimate(str(first), str(last), attribution=ATTRIBUTION, **data)

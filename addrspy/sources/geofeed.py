@@ -109,11 +109,11 @@ def parse(lines: Iterable[str], *, within: Network | None = None) -> Iterator[Re
             continue
         entry = _entry(text) if len(text) <= _MAX_LINE else None
         if entry is None:
-            _log.warning("geofeed line %d discarded: %r", number, text[:80])
+            _log.debug("geofeed line %d discarded: %r", number, text[:80])
             continue
         network = entry[0]
         if network in seen:
-            _log.warning("geofeed line %d repeats %s", number, network)
+            _log.debug("geofeed line %d repeats %s", number, network)
             continue
         seen.add(network)
         if within is None or _inside(network, within):
@@ -175,7 +175,8 @@ def references(lines: Iterable[str]) -> Iterator[tuple[Network, str]]:
     """
     found: dict[Network, tuple[str, str]] = {}
     for block in _blocks(lines):
-        objects, _ = parse_lenient(block, "dump")
+        # The RPSL parser takes ASCII only, and dumps carry other bytes in names and descriptions.
+        objects, _ = parse_lenient(block.encode("ascii", "replace").decode("ascii"), "dump")
         for obj in objects:
             if obj.cls not in ("inetnum", "inet6num"):
                 continue
@@ -198,7 +199,7 @@ def references(lines: Iterable[str]) -> Iterator[tuple[Network, str]]:
         yield network, url
 
 
-def _fetchable(url: str) -> bool:
+def fetchable(url: str) -> bool:
     """An HTTPS URL whose host is not visibly this machine or a private network."""
     if not (url.isascii() and url.isprintable()) or " " in url or "\\" in url:
         return False
@@ -279,7 +280,7 @@ def _lines(url: str, body: bytes) -> list[str]:
     try:
         return body.decode("utf-8").splitlines()
     except UnicodeDecodeError:
-        _log.warning("geofeed %s is not UTF-8", url)
+        _log.debug("geofeed %s is not UTF-8", url)
         return []
 
 
@@ -299,18 +300,18 @@ def collect(
     """
     referenced = _Referenced(references)
     for url in dict.fromkeys(referenced.urls.values()):
-        if not _fetchable(url):
-            _log.warning("geofeed URL not fetched: %r", url[:200])
+        if not fetchable(url):
+            _log.debug("geofeed URL not fetched: %r", url[:200])
             continue
         body = fetch(url)
         if body is None:
             continue
         if len(body) > MAX_FEED_BYTES:
-            _log.warning("geofeed %s is larger than %d bytes", url, MAX_FEED_BYTES)
+            _log.debug("geofeed %s is larger than %d bytes", url, MAX_FEED_BYTES)
             continue
         entries = list(islice(parse(_lines(url, body)), max_entries + 1))
         if len(entries) > max_entries:
-            _log.warning("geofeed %s cut at %d entries", url, max_entries)
+            _log.debug("geofeed %s cut at %d entries", url, max_entries)
             del entries[max_entries:]
         # Most specific first, so that of two equal pieces the longer entry's data is kept.
         entries.sort(key=lambda entry: entry[0].prefixlen, reverse=True)

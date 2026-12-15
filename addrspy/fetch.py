@@ -9,6 +9,7 @@ Proxy environment variables are ignored: through a proxy there is no address to 
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import http.client
 import json
@@ -85,11 +86,18 @@ def check_url(url: str, resolve: Resolver | None = None) -> None:
     public_addresses(parts.hostname, port, resolve)
 
 
+@functools.cache
+def _tls_context() -> ssl.SSLContext:
+    """One for the process: each holds its own copy of the system certificate store, and a geofeed
+    crawl opens thousands of connections."""
+    return ssl.create_default_context()
+
+
 class _PinnedConnection(http.client.HTTPSConnection):
     """Connects to an address that has just passed the check, so a second DNS answer cannot differ."""
 
     def __init__(self, host: str, *, resolve: Resolver | None, **kwargs: Any) -> None:
-        self._tls = ssl.create_default_context()
+        self._tls = _tls_context()
         self._resolve = resolve
         super().__init__(host, context=self._tls, **kwargs)
 
@@ -108,7 +116,7 @@ class _PinnedConnection(http.client.HTTPSConnection):
 
 class _PinnedHandler(urllib.request.HTTPSHandler):
     def __init__(self, resolve: Resolver | None) -> None:
-        super().__init__()
+        super().__init__(context=_tls_context())
         self._resolve = resolve
 
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
@@ -166,16 +174,20 @@ def download(
     resolve: Resolver | None = None,
     timeout: float = DEFAULT_TIMEOUT,
     max_seconds: float = DEFAULT_MAX_SECONDS,
+    reuse_for: float = 0.0,
 ) -> Download:
     """Fetch `url` into the cache, sending the cached copy's validators so an unchanged file is not resent.
 
     The cached file is replaced only by a complete download no larger than `max_bytes`.
-    `timeout` limits each socket operation, `max_seconds` the whole body.
+    `timeout` limits each socket operation, `max_seconds` the whole body. A copy fetched or confirmed
+    less than `reuse_for` seconds ago is returned without asking the server at all.
     """
     check_url(url, resolve)
     target = cache_path(url, cache_dir)
     meta_path = target.with_name(target.name + ".meta.json")
     meta = _read_meta(meta_path) if target.is_file() else {}
+    if meta and reuse_for > 0 and time.time() - meta_path.stat().st_mtime < reuse_for:
+        return Download(target, meta.get("last_modified"), modified=False)
 
     headers = {"User-Agent": USER_AGENT}
     if "etag" in meta:
@@ -197,6 +209,7 @@ def download(
     except HTTPError as exc:
         exc.close()
         if exc.code == 304 and meta:
+            meta_path.touch()
             return Download(target, meta.get("last_modified"), modified=False)
         raise FetchError(f"{url}: HTTP {exc.code} {exc.reason}") from exc
     except FetchError:

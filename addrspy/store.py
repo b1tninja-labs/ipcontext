@@ -7,15 +7,17 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from ipaddress import IPv4Address, IPv6Address, ip_network
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
-from addrspy.records import Network, Record
+from addrspy.records import Network, RangeRecord, Record
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS prefixes (dataset TEXT, family INTEGER, plen INTEGER, net BLOB, data TEXT);
 CREATE INDEX IF NOT EXISTS prefixes_key ON prefixes (dataset, family, plen, net);
+CREATE TABLE IF NOT EXISTS ranges (dataset TEXT, family INTEGER, first BLOB, last BLOB, data TEXT);
+CREATE INDEX IF NOT EXISTS ranges_key ON ranges (dataset, family, first);
 CREATE TABLE IF NOT EXISTS keys (dataset TEXT, key INTEGER, data TEXT, PRIMARY KEY (dataset, key));
 CREATE TABLE IF NOT EXISTS datasets (dataset TEXT PRIMARY KEY, source TEXT, data_date TEXT, loaded_at TEXT, rows INTEGER);
 """
@@ -69,6 +71,40 @@ class Store:
             self._record(dataset, source, data_date, count)
         self._lengths.clear()
         return count
+
+    def replace_ranges(
+        self,
+        dataset: str,
+        records: Iterable[RangeRecord],
+        *,
+        source: str,
+        data_date: str | None = None,
+    ) -> int:
+        """Replace a dataset of non-overlapping address ranges, in one transaction."""
+        count = 0
+
+        def rows() -> Iterable[tuple[str, int, bytes, bytes, str]]:
+            nonlocal count
+            for first, last, data in records:
+                count += 1
+                yield dataset, first.version, first.packed, last.packed, json.dumps(data)
+
+        with self._db:
+            self._db.execute("DELETE FROM ranges WHERE dataset = ?", (dataset,))
+            self._db.executemany("INSERT INTO ranges VALUES (?, ?, ?, ?, ?)", rows())
+            self._record(dataset, source, data_date, count)
+        return count
+
+    def range_of(self, dataset: str, address: IPv4Address | IPv6Address) -> RangeRecord | None:
+        """The range holding the address. Ranges of a dataset must not overlap."""
+        row = self._db.execute(
+            "SELECT first, last, data FROM ranges WHERE dataset = ? AND family = ? AND first <= ?"
+            " ORDER BY first DESC LIMIT 1",
+            (dataset, address.version, address.packed),
+        ).fetchone()
+        if row is None or row[1] < address.packed:
+            return None
+        return ip_address(row[0]), ip_address(row[1]), json.loads(row[2])
 
     def replace_keys(
         self,

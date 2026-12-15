@@ -54,6 +54,7 @@ def test_parse_discards(line):
 
 
 def test_parse_duplicate_keeps_first(caplog):
+    caplog.set_level("DEBUG", logger="addrspy.sources.geofeed")
     records = list(parse(["192.0.2.0/24,US,,One", "192.0.2.0/24,US,,Two"]))
     assert nets(records) == {"192.0.2.0/24": "One"}
     assert "repeats" in caplog.text

@@ -11,7 +11,9 @@ import importlib
 import io
 import zlib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import IO, Any, cast
@@ -23,6 +25,9 @@ from addrspy.store import Store
 _FEED_MAX_BYTES = 16 << 20
 _FEED_TIMEOUT = 15.0
 _FEED_MAX_SECONDS = 60.0
+_FEED_WORKERS = 24
+# RFC 9632 section 6: with no cache header saying otherwise, not more often than weekly.
+_FEED_REUSE = 7 * 86400.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +47,8 @@ class Result:
     name: str
     rows: int | None
     error: str | None = None
+    note: str | None = None
+    """Something worth telling the user about a load that worked."""
 
 
 DATASETS: Mapping[str, Dataset] = {
@@ -95,6 +102,12 @@ DATASETS: Mapping[str, Dataset] = {
             "Registry database dumps (each registry's database terms) and operators' own geofeed files.",
             1 << 30,
         ),
+        Dataset(
+            "dbip",
+            ("https://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz",),
+            "DB-IP IP to City Lite, CC BY 4.0: show 'IP Geolocation by DB-IP' with a link to db-ip.com.",
+            1 << 30,
+        ),
     )
 }
 
@@ -119,16 +132,10 @@ def update(
     for dataset in datasets:
         try:
             downloads = [
-                fetch.download(
-                    url,
-                    cache_dir,
-                    max_bytes=dataset.max_bytes,
-                    opener=opener,
-                    resolve=resolve,
-                )
+                _download(url, cache_dir, dataset.max_bytes, opener, resolve)
                 for url in dataset.urls
             ]
-            rows = _load(
+            rows, note = _load(
                 store,
                 dataset.name,
                 [d.path for d in downloads],
@@ -141,8 +148,40 @@ def update(
         except (OSError, ValueError, EOFError, zlib.error) as exc:
             results.append(Result(dataset.name, None, str(exc) or type(exc).__name__))
         else:
-            results.append(Result(dataset.name, rows))
+            results.append(Result(dataset.name, rows, note=note))
     return results
+
+
+def _download(
+    url: str,
+    cache_dir: Path | str,
+    max_bytes: int,
+    opener: fetch.Opener | None,
+    resolve: fetch.Resolver | None,
+    today: date | None = None,
+) -> fetch.Download:
+    """Download one URL. A `{month}` in it is this month, or last month before this one is out."""
+    today = today or datetime.now(UTC).date()
+    months = [today, today.replace(day=1) - timedelta(days=1)] if "{month}" in url else [today]
+    for month in months[:-1]:
+        try:
+            return fetch.download(
+                url.replace("{month}", f"{month:%Y-%m}"),
+                cache_dir,
+                max_bytes=max_bytes,
+                opener=opener,
+                resolve=resolve,
+            )
+        except fetch.FetchError as exc:
+            if "HTTP 404" not in str(exc):
+                raise
+    return fetch.download(
+        url.replace("{month}", f"{months[-1]:%Y-%m}"),
+        cache_dir,
+        max_bytes=max_bytes,
+        opener=opener,
+        resolve=resolve,
+    )
 
 
 def load_files(
@@ -165,7 +204,7 @@ def load_files(
         raise ValueError(f"no file given for {name}")
     if name == "geofeed" and cache_dir is None:
         raise ValueError("geofeed needs a cache directory for the feeds the dumps name")
-    return _load(
+    rows, _ = _load(
         store,
         name,
         files,
@@ -175,6 +214,7 @@ def load_files(
         opener=opener,
         resolve=resolve,
     )
+    return rows
 
 
 def _dataset(name: str) -> Dataset:
@@ -232,13 +272,13 @@ def _load(
     cache_dir: Path | str | None,
     opener: fetch.Opener | None,
     resolve: fetch.Resolver | None,
-) -> int:
+) -> tuple[int, str | None]:
     if name == "geofeed":
         geofeed = _parser("geofeed")
         assert cache_dir is not None  # noqa: S101 - both callers provide it
         feeds = Path(cache_dir) / "feeds"
 
-        def feed(url: str) -> bytes | None:
+        def feed(url: str) -> Path | None:
             try:
                 return fetch.download(
                     url,
@@ -248,18 +288,35 @@ def _load(
                     resolve=resolve,
                     timeout=_FEED_TIMEOUT,
                     max_seconds=_FEED_MAX_SECONDS,
-                ).path.read_bytes()
+                    reuse_for=_FEED_REUSE,
+                ).path
             except (OSError, ValueError):
                 return None
 
-        references = (ref for path in paths for ref in geofeed.references(_lines(path)))
-        records = _not_empty(geofeed.collect(references, feed), "the geofeeds")
-        return store.replace(name, records, source=source, data_date=data_date)
+        references = [ref for path in paths for ref in geofeed.references(_lines(path))]
+        urls = list(dict.fromkeys(url for _, url in references if geofeed.fetchable(url)))
+        with ThreadPoolExecutor(_FEED_WORKERS) as pool:
+            bodies = dict(zip(urls, pool.map(feed, urls), strict=True))
+
+        def body(url: str) -> bytes | None:
+            path = bodies.get(url)
+            return None if path is None else path.read_bytes()
+
+        # Everything is fetched and parsed before the store is locked for writing.
+        located = list(_not_empty(geofeed.collect(references, body), "the geofeeds"))
+        got = sum(path is not None for path in bodies.values())
+        rows = store.replace(name, located, source=source, data_date=data_date)
+        return rows, f"{got} of {len(urls)} feeds fetched"
 
     if name == "asnames":
         parse = _parser("asnames").parse
         keyed = (r for path in paths for r in _not_empty(parse(_lines(path)), path.name))
-        return store.replace_keys(name, keyed, source=source, data_date=data_date)
+        return store.replace_keys(name, keyed, source=source, data_date=data_date), None
+
+    if name == "dbip":
+        parse = _parser("dbip").parse
+        ranges = (r for path in paths for r in _not_empty(parse(_lines(path)), path.name))
+        return store.replace_ranges(name, ranges, source=source, data_date=data_date), None
 
     if name == "vrp":
         parse = _parser("vrps").parse
@@ -275,4 +332,4 @@ def _load(
             return parse(_lines(path))
 
     prefixed = (r for path in paths for r in _not_empty(parsed(path), path.name))
-    return store.replace(name, prefixed, source=source, data_date=data_date)
+    return store.replace(name, prefixed, source=source, data_date=data_date), None

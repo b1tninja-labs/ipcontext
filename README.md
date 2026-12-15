@@ -2,7 +2,7 @@
 
 What is known about an IP address, from open data kept on your own disk: the registry that delegated it and the holder's registration country, the announced prefix and origin AS, the AS name, the RPKI state of that announcement, and the location the operator publishes. Reverse DNS and a registry (RDAP) lookup are available on request.
 
-This is pre-alpha. It is not a GeoIP database: the registration country is where the holder registered, not where the address is used, and a location appears only where an operator publishes a geofeed.
+This is pre-alpha. The registration country is where the holder registered, not where the address is used. Location comes from two other places, shown separately: what the operator publishes in a geofeed, and, if you load it, the estimate in DB-IP's free city database ("IP Geolocation by DB-IP", https://db-ip.com, CC BY 4.0; its terms require that credit wherever the data is shown).
 
 ## Install
 
@@ -16,6 +16,7 @@ Python 3.12 or newer. `addrspy` builds on sibling projects that are not on a pac
 
     addrspy update                 # delegated, bgp, asnames
     addrspy update vrp             # RPKI state (about 109 MB)
+    addrspy update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
     addrspy update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
     addrspy lookup 1.1.1.1
     addrspy lookup --json --rdns --rdap 1.1.1.1
@@ -44,6 +45,7 @@ No data ships with this package. Each dataset is downloaded by you from its publ
 - A route seen by fewer than 10 peers is passed over for a shorter, widely seen one. The threshold is this project's choice.
 - One route source, RIPE RIS whois (or an MRT RIB through `addrspy.sources.riswhois.from_mrt`). It shows what those collectors saw.
 - An announcement whose origin is an AS set is shown with no origin.
+- `update geofeed` asks thousands of operators' servers for their files; some answer with a web page instead. A fetched feed is reused for a week (RFC 9632 section 6). HTTP `Expires` is not read.
 - Geofeed RPKI signatures (RFC 9632 section 5) are not verified.
 - No RPKI validation of its own: `vrp` is another validator's output.
-- The default datasets on 2026-12-14: 0.67 million delegation, 1.57 million route and 0.12 million AS name entries; `update` took 51 s, peaked at 708 MB of memory and made a 238 MB store (Windows 11, Python 3.14). `vrp` and `geofeed` have not been run on published data.
+- The default datasets on 2026-12-14: 0.67 million delegation, 1.57 million route and 0.12 million AS name entries; `update` took 51 s, peaked at 708 MB of memory and made a 238 MB store (Windows 11, Python 3.14). `dbip` added 7.5 million ranges in 84 s using 41 MB of memory. `geofeed` added 458,270 entries from 5,577 of 6,446 feeds in 17 minutes and peaked at 5.5 GB of memory; parsing the same files again from the cache peaked at 514 MB, and the crawl now shares one TLS context, but it has not been re-measured. With all of these the store is 1.66 GB and the downloads 610 MB. `vrp` has not been run on published data.

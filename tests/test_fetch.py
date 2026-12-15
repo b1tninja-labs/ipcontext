@@ -205,3 +205,29 @@ def test_the_built_in_opener_connects_to_the_checked_address(
     with pytest.raises(fetch.FetchError, match="no network in tests"):
         fetch.download(URL, tmp_path, max_bytes=1, resolve=PUBLIC)
     assert tried == [("93.184.216.34", 443)]
+
+
+def test_connections_share_one_tls_context() -> None:
+    first = fetch._PinnedConnection("example.net", resolve=None)
+    second = fetch._PinnedConnection("example.org", resolve=None)
+    assert first._tls is second._tls
+    assert first._tls.check_hostname
+
+
+def test_a_recent_copy_is_reused_without_a_request(tmp_path: Path) -> None:
+    url = "https://example.net/geofeed.csv"
+    target = fetch.cache_path(url, tmp_path)
+    target.write_bytes(b"192.0.2.0/24,NL,,\n")
+    target.with_name(target.name + ".meta.json").write_text('{"url": "x"}', encoding="utf-8")
+
+    class NoRequests:
+        def open(self, *args: object, **kwargs: object) -> None:
+            raise AssertionError("asked the server")
+
+    def resolve(*args: object, **kwargs: object) -> list[tuple[object, ...]]:
+        return [(0, 0, 0, "", ("93.184.216.34", 443))]
+
+    got = fetch.download(
+        url, tmp_path, max_bytes=100, opener=NoRequests(), resolve=resolve, reuse_for=60
+    )
+    assert (got.path, got.modified) == (target, False)
