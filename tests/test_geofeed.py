@@ -1,24 +1,26 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from ipaddress import ip_network
 
 import pytest
 
+from addrspy.records import Network, Record
 from addrspy.sources.geofeed import collect, parse, references
 
 A = "https://example.com/a.csv"
 B = "https://example.net/b.csv"
 
 
-def net(text):
+def net(text: str) -> Network:
     return ip_network(text)
 
 
-def nets(records):
+def nets(records: Iterable[Record]) -> dict[str, str | None]:
     return {str(network): data["city"] for network, data in records}
 
 
-def test_parse_fields_comments_and_addresses():
+def test_parse_fields_comments_and_addresses() -> None:
     feed = [
         "﻿# comment\r\n",
         "\r\n",
@@ -49,18 +51,18 @@ def test_parse_fields_comments_and_addresses():
         '192.0.2.0/24,"US',
     ],
 )
-def test_parse_discards(line):
+def test_parse_discards(line: str) -> None:
     assert list(parse([line])) == []
 
 
-def test_parse_duplicate_keeps_first(caplog):
+def test_parse_duplicate_keeps_first(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("DEBUG", logger="addrspy.sources.geofeed")
     records = list(parse(["192.0.2.0/24,US,,One", "192.0.2.0/24,US,,Two"]))
     assert nets(records) == {"192.0.2.0/24": "One"}
     assert "repeats" in caplog.text
 
 
-def test_parse_within():
+def test_parse_within() -> None:
     feed = [
         "192.0.2.0/25,US,,in",
         "192.0.0.0/16,US,,broader",
@@ -99,7 +101,7 @@ last-modified:  2021-01-01T00:00:00Z
 """
 
 
-def test_references():
+def test_references() -> None:
     assert list(references(DUMP.splitlines(keepends=True))) == [
         (net("192.0.2.0/25"), A),
         (net("192.0.2.128/26"), A),
@@ -108,10 +110,10 @@ def test_references():
     ]
 
 
-def test_collect_restricts_and_fetches_once():
+def test_collect_restricts_and_fetches_once() -> None:
     calls = []
 
-    def fetch(url):
+    def fetch(url: str) -> bytes | None:
         calls.append(url)
         return b"192.0.2.0/26,US,,in\r\n203.0.113.0/24,US,,elsewhere\r\n192.0.2.128/26,US,,also\r\n"
 
@@ -121,7 +123,7 @@ def test_collect_restricts_and_fetches_once():
 
 
 @pytest.mark.parametrize("specific_feed", [b"192.0.2.0/25,PL,,specific\n", None])
-def test_collect_most_specific_object_wins(specific_feed):
+def test_collect_most_specific_object_wins(specific_feed: bytes | None) -> None:
     broad = b"192.0.2.0/23,US,,wide\n192.0.2.0/29,US,,hidden\n192.0.2.0/24,US,,covered\n"
     refs = [(net("192.0.2.0/23"), A), (net("192.0.2.0/24"), B)]
     result = nets(collect(refs, {A: broad, B: specific_feed}.get))
@@ -131,7 +133,7 @@ def test_collect_most_specific_object_wins(specific_feed):
     assert result == expected
 
 
-def test_collect_cut_keeps_longest_match():
+def test_collect_cut_keeps_longest_match() -> None:
     feed = b"192.0.2.0/23,US,,wide\n192.0.2.0/24,US,,narrow\n"
     refs = [(net("192.0.2.0/23"), A), (net("192.0.2.64/26"), B), (net("192.0.3.0/26"), B)]
     assert nets(collect(refs, {A: feed}.get)) == {
@@ -163,14 +165,14 @@ def test_collect_cut_keeps_longest_match():
         "https:///a.csv",
     ],
 )
-def test_collect_does_not_fetch(url):
-    def fetch(url):
+def test_collect_does_not_fetch(url: str) -> None:
+    def fetch(url: str) -> bytes | None:
         raise AssertionError(url)
 
     assert list(collect([(net("192.0.2.0/24"), url)], fetch)) == []
 
 
-def test_collect_caps_entries_and_refuses_non_utf8():
+def test_collect_caps_entries_and_refuses_non_utf8() -> None:
     refs = [(net("192.0.2.0/24"), A)]
     feed = b"192.0.2.0/32,US\n192.0.2.1/32,US\n192.0.2.2/32,US\n"
     assert len(list(collect(refs, {A: feed}.get, max_entries=2))) == 2

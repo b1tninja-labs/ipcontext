@@ -12,3 +12,5 @@ htmlcov/
 *.log
 *.sqlite
 data/
+requirements-audit.txt
+.deps/

@@ -45,10 +45,17 @@ ignore = ["E501"]
 "tests/*" = ["S101", "S311", "ARG001", "ARG002"]
 
 [tool.mypy]
+strict = true
 strict_bytes = true
 python_version = "3.12"
 warn_unused_ignores = true
 warn_redundant_casts = true
 no_implicit_optional = true
 ignore_missing_imports = true
-mypy_path = "../bgpspy"
+mypy_path = "../bgpspy:../namespy:../pyrwhois/src:../idnawire"
+
+# The siblings are read from source for their types, not checked under this project's settings.
+[[tool.mypy.overrides]]
+module = ["bgpspy.*", "namespy.*", "registrata.*", "idnawire.*"]
+follow_imports = "silent"
+ignore_errors = true

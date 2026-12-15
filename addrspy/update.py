@@ -323,13 +323,13 @@ def _load(
 
         def parsed(path: Path) -> Iterable[Any]:
             with _open(path) as raw:
-                return parse(raw.read())
+                return cast("Iterable[Any]", parse(raw.read()))
 
     else:
         parse = _parser({"delegated": "delegated", "bgp": "riswhois"}[name]).parse
 
         def parsed(path: Path) -> Iterable[Any]:
-            return parse(_lines(path))
+            return cast("Iterable[Any]", parse(_lines(path)))
 
     prefixed = (r for path in paths for r in _not_empty(parsed(path), path.name))
     return store.replace(name, prefixed, source=source, data_date=data_date), None
