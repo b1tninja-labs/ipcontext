@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from addratlas import fetch, update
-from addratlas.enrich import Enrichment, enrich
-from addratlas.sources import dbip, geofeed
-from addratlas.store import Store
+from ipcontext import fetch, update
+from ipcontext.enrich import Enrichment, enrich
+from ipcontext.sources import dbip, geofeed
+from ipcontext.store import Store
 
 CSV = [
     "1.0.0.0,1.0.0.255,OC,AU,Queensland,South Brisbane,-27.47,153.02",

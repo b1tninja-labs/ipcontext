@@ -11,7 +11,7 @@ from urllib.request import Request
 
 import pytest
 
-from addratlas import fetch
+from ipcontext import fetch
 
 URL = "https://data.example/dir/file.txt"
 

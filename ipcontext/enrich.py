@@ -8,9 +8,9 @@ from typing import Any
 
 from bgpspy.validate.origin import Vrp, rov_state
 
-from addratlas.records import Network, Record
-from addratlas.sources.dbip import ATTRIBUTION
-from addratlas.store import Store
+from ipcontext.records import Network, Record
+from ipcontext.sources.dbip import ATTRIBUTION
+from ipcontext.store import Store
 
 MIN_PEERS = 10
 """A route seen by fewer collector peers gives way to a shorter one seen by at least this many."""

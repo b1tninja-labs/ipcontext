@@ -1,4 +1,4 @@
-"""`addratlas`: fill the local store, then ask it about addresses."""
+"""`ipcontext`: fill the local store, then ask it about addresses."""
 
 from __future__ import annotations
 
@@ -11,26 +11,26 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
-from addratlas import live, update
-from addratlas.enrich import Enrichment, enrich
-from addratlas.store import Store
+from ipcontext import live, update
+from ipcontext.enrich import Enrichment, enrich
+from ipcontext.store import Store
 
 
 def default_dir() -> Path:
-    if override := os.environ.get("ADDRATLAS_DIR"):
+    if override := os.environ.get("IPCONTEXT_DIR"):
         return Path(override)
     if sys.platform == "win32" and (local := os.environ.get("LOCALAPPDATA")):
-        return Path(local) / "addratlas"
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "addratlas"
+        return Path(local) / "ipcontext"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ipcontext"
 
 
 def _parser() -> argparse.ArgumentParser:
     names = ", ".join(update.DATASETS)
     parser = argparse.ArgumentParser(
-        prog="addratlas", description="What is known about an IP address."
+        prog="ipcontext", description="What is known about an IP address."
     )
     parser.add_argument(
-        "--dir", type=Path, help="data directory (default: ADDRATLAS_DIR or the user cache)"
+        "--dir", type=Path, help="data directory (default: IPCONTEXT_DIR or the user cache)"
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -99,7 +99,7 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
         lines.append(f"  {key:<11} {value}")
     if len(lines) == 1:
         lines.append(
-            "  nothing known" if found.data else "  no data loaded: run `addratlas update`"
+            "  nothing known" if found.data else "  no data loaded: run `ipcontext update`"
         )
     if found.estimate:
         lines.append(f"  {found.estimate.attribution}")
@@ -137,17 +137,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             addresses = [ip_address(text) for text in args.addresses]
         except ValueError as exc:
-            print(f"addratlas: {exc}", file=sys.stderr)
+            print(f"ipcontext: {exc}", file=sys.stderr)
             return 2
 
     directory = args.dir or default_dir()
     directory.mkdir(parents=True, exist_ok=True)
-    with Store(directory / "addratlas.sqlite") as store:
+    with Store(directory / "ipcontext.sqlite") as store:
         if args.command == "update":
             try:
                 results = update.update(store, directory / "downloads", args.names or None)
             except ValueError as exc:
-                print(f"addratlas: {exc}", file=sys.stderr)
+                print(f"ipcontext: {exc}", file=sys.stderr)
                 return 2
             for result in results:
                 note = f" ({result.note})" if result.note else ""
@@ -159,7 +159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     store, args.name, args.files, cache_dir=directory / "downloads"
                 )
             except (OSError, ValueError, EOFError) as exc:
-                print(f"addratlas: {exc}", file=sys.stderr)
+                print(f"ipcontext: {exc}", file=sys.stderr)
                 return 1
             print(f"{args.name}: {rows} entries")
             return 0

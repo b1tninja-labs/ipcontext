@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "addratlas"
+name = "ipcontext"
 dynamic = ["version"]
 description = "What is known about an IP address: registry, origin AS, RPKI state, self-published location and reverse DNS, from open data kept on your own disk"
 readme = "README.md"
@@ -19,20 +19,20 @@ rdap = ["registrata>=0.1"]
 dev = ["pytest", "ruff", "mypy", "build"]
 
 [project.urls]
-Repository = "https://github.com/b1tninja-labs/addratlas"
-Issues = "https://github.com/b1tninja-labs/addratlas/issues"
+Repository = "https://github.com/b1tninja-labs/ipcontext"
+Issues = "https://github.com/b1tninja-labs/ipcontext/issues"
 
 [project.scripts]
-addratlas = "addratlas.cli:main"
+ipcontext = "ipcontext.cli:main"
 
 [tool.hatch.version]
-path = "addratlas/__init__.py"
+path = "ipcontext/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/addratlas/", "/tests/", "/tools/", "/docs/", "/README.md", "/ROADMAP.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE", "/conftest.py"]
+include = ["/ipcontext/", "/tests/", "/tools/", "/docs/", "/README.md", "/ROADMAP.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE", "/conftest.py"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["addratlas"]
+packages = ["ipcontext"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,10 +1,10 @@
 name: release
 
-# Publishing is tag-gated, and the tag must equal addratlas.__version__:
+# Publishing is tag-gated, and the tag must equal ipcontext.__version__:
 #
 #   git tag v0.0.0 && git push origin v0.0.0
 #
-# PyPI accepts the upload only if the project `addratlas` there lists this repository, the workflow file
+# PyPI accepts the upload only if the project `ipcontext` there lists this repository, the workflow file
 # release.yml and the environment `pypi` as a trusted publisher. No token is stored.
 
 on:
@@ -25,9 +25,9 @@ jobs:
       - run: python -m pip install -e ".[dev,rdns,rdap]"
       - name: Refuse a tag that disagrees with the package
         run: |
-          ACTUAL="$(python -c 'import addratlas; print(addratlas.__version__)')"
+          ACTUAL="$(python -c 'import ipcontext; print(ipcontext.__version__)')"
           if [ "${GITHUB_REF_NAME#v}" != "$ACTUAL" ]; then
-            echo "tag says ${GITHUB_REF_NAME#v} but addratlas.__version__ is $ACTUAL" >&2
+            echo "tag says ${GITHUB_REF_NAME#v} but ipcontext.__version__ is $ACTUAL" >&2
             exit 1
           fi
       - run: python -m pytest -q
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/addratlas
+      url: https://pypi.org/p/ipcontext
     permissions:
       id-token: write
     steps:

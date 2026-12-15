@@ -1,4 +1,4 @@
-"""The datasets addratlas knows, where each comes from, and loading them into a `Store`.
+"""The datasets ipcontext knows, where each comes from, and loading them into a `Store`.
 
 A dataset is replaced in one transaction: a download or parse that fails, or a file that yields no
 records at all, leaves what was loaded before.
@@ -18,8 +18,8 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import IO, Any, cast
 
-from addratlas import fetch
-from addratlas.store import Store
+from ipcontext import fetch
+from ipcontext.store import Store
 
 # A feed is a small CSV file on a server anyone may name: give it little room and little time.
 _FEED_MAX_BYTES = 16 << 20
@@ -238,7 +238,7 @@ def _oldest_date(headers: Iterable[str | None]) -> str | None:
 
 
 def _parser(module: str) -> Any:
-    return importlib.import_module(f"addratlas.sources.{module}")
+    return importlib.import_module(f"ipcontext.sources.{module}")
 
 
 def _open(path: Path) -> IO[bytes]:

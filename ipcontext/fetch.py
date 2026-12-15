@@ -28,9 +28,9 @@ from typing import IO, Any, Protocol
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
-from addratlas import __version__
+from ipcontext import __version__
 
-USER_AGENT = f"addratlas/{__version__}"
+USER_AGENT = f"ipcontext/{__version__}"
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_MAX_SECONDS = 3600.0
 _CHUNK = 1 << 16

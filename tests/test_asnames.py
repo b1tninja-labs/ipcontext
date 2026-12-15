@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from addratlas.sources.asnames import parse
+from ipcontext.sources.asnames import parse
 
 
 def test_parse() -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ipaddress import ip_network
 
-from addratlas.sources.delegated import parse
+from ipcontext.sources.delegated import parse
 
 SAMPLE = """\
 2|nro|20260101|9|19830101|20260101|+0000
