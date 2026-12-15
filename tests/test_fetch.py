@@ -160,7 +160,7 @@ def test_redirects_are_checked(tmp_path: Path) -> None:
     handler = fetch.CheckedRedirects(resolver("10.0.0.1"))
     with pytest.raises(fetch.FetchError, match="non-public"):
         handler.redirect_request(
-            Request(URL),  # noqa: S310
+            Request(URL),  # noqa: S310, RUF100  (ruff versions disagree on whether this is needed)
             io.BytesIO(),
             302,
             "Found",
