@@ -56,10 +56,21 @@ class FakeServer:
 def test_tools_listed(loaded: Path) -> None:
     server = FakeServer()
     mcp_server.register(server, Lookups(loaded))
-    assert set(server.tools) == {"lookup", "lookup_many"}
-    for _, description in server.tools.values():
+    assert set(server.tools) == {"lookup", "lookup_many"} | {n for n, _, _ in mcp_server.PURE_TOOLS}
+    for name in ("lookup", "lookup_many"):
+        description = server.tools[name][1]
         assert "untrusted" in description
         assert "Offline" in description
+
+
+def test_pure_tools_answer_without_a_store() -> None:
+    by_name = {name: function for name, function, _ in mcp_server.PURE_TOOLS}
+    assert by_name["ip_info"]("192.0.2.1")["version"] == 4
+    assert by_name["in_set"]("192.0.2.9", ["192.0.2.0/24", "198.51.100.0/24"]) == ["192.0.2.0/24"]
+    assert by_name["merge"](["192.0.2.0/25", "192.0.2.128/25"]) == ["192.0.2.0/24"]
+    assert by_name["group"](["192.0.2.1", "192.0.2.200"])[0]["count"] == 2
+    with pytest.raises(ValueError, match="at most"):
+        by_name["merge"](["192.0.2.0/32"] * (mcp_server.MAX_ITEMS + 1))
 
 
 def test_extra_tools_hook(loaded: Path) -> None:
@@ -149,5 +160,5 @@ def test_real_sdk_lists_and_calls_the_tools(loaded: Path) -> None:
         return [t.name for t in tools], result
 
     names, result = asyncio.run(run())
-    assert sorted(names) == ["lookup", "lookup_many"]
+    assert {"lookup", "lookup_many", "ip_info", "merge"} <= set(names)
     assert "EXAMPLE-NET" in str(result)

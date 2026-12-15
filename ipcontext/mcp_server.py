@@ -21,7 +21,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
-from ipcontext import live
+from ipcontext import live, tools
 from ipcontext.cli import default_dir
 from ipcontext.enrich import enrich
 from ipcontext.store import Store
@@ -92,8 +92,56 @@ class Lookups:
 
 # Hook list for the pure IP tools (ip-info, subnet, in-set, group, merge) that ipcontext/tools.py
 # will provide. Append `(name, function, description)` here, or call `register` with more entries;
-# `register` adds each as a tool beside `lookup` and `lookup_many`. Nothing is registered yet.
-PURE_TOOLS: list[tuple[str, Callable[..., Any], str]] = []
+# `register` adds each as a tool beside `lookup` and `lookup_many`. Registered below.
+MAX_ITEMS = 5000
+
+
+def _bounded(items: list[str]) -> list[str]:
+    if len(items) > MAX_ITEMS:
+        raise ValueError(f"at most {MAX_ITEMS} items")
+    return items
+
+
+def _ip_info(address: str) -> dict[str, object]:
+    return tools.ip_info(address)
+
+
+def _subnet(prefix: str, new_prefix: int | None = None) -> dict[str, object]:
+    return tools.subnet(prefix, new_prefix)
+
+
+def _in_set(query: str, networks: list[str]) -> list[str]:
+    return [str(n) for n in tools.in_set(query, _bounded(networks))]
+
+
+def _group(addresses: list[str], max_spread: int = 8) -> list[dict[str, object]]:
+    return [
+        {
+            "prefix": str(g.prefix),
+            "count": g.count,
+            "occurrences": g.occurrences,
+            "first": str(g.first),
+            "last": str(g.last),
+        }
+        for g in tools.group(_bounded(addresses), max_spread=max_spread)
+    ]
+
+
+def _merge(prefixes: list[str]) -> list[str]:
+    return tools.merge(_bounded(prefixes)).as_strings()
+
+
+PURE_TOOLS: list[tuple[str, Callable[..., Any], str]] = [
+    ("ip_info", _ip_info, "Describe one address from its bits alone: forms, scope, reverse name."),
+    (
+        "subnet",
+        _subnet,
+        "Describe a prefix; with new_prefix, split it into subnets (at most 65536).",
+    ),
+    ("in_set", _in_set, "Which of the given networks contain the address or prefix."),
+    ("group", _group, "Reduce addresses to the prefixes that cover them, with counts."),
+    ("merge", _merge, "Collapse adjacent and contained prefixes."),
+]
 
 
 def register(

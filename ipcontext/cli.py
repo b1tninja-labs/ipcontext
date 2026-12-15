@@ -11,7 +11,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
-from ipcontext import live, update
+from ipcontext import live, tools, update
 from ipcontext.enrich import Enrichment, enrich
 from ipcontext.store import Store
 
@@ -63,6 +63,30 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also ask the registry for the holder (network; needs registrata)",
     )
+
+    def bulk(sub: argparse.ArgumentParser, name: str, help_text: str) -> None:
+        sub.add_argument(
+            name, nargs="*", help=f"{help_text}; with none, or `-`, read one per line from stdin"
+        )
+        sub.add_argument("--json", action="store_true", help="JSON instead of text")
+
+    ipc = commands.add_parser("ip", help="describe addresses without any data (offline)")
+    bulk(ipc, "addresses", "addresses")
+    sub = commands.add_parser("subnet", help="describe a prefix, optionally split it (offline)")
+    sub.add_argument("prefix")
+    sub.add_argument("--split", type=int, metavar="LEN", help="list the subnets of this length")
+    sub.add_argument("--json", action="store_true", help="JSON instead of text")
+    inn = commands.add_parser("in", help="which of the given networks contain an address or prefix")
+    inn.add_argument("query", help="an address or prefix")
+    inn.add_argument("networks", nargs="*", help="networks; with none, or `-`, read from stdin")
+    inn.add_argument("--json", action="store_true", help="JSON instead of text")
+    grp = commands.add_parser("group", help="reduce addresses to the prefixes that cover them")
+    bulk(grp, "addresses", "addresses")
+    grp.add_argument(
+        "--spread", type=int, default=8, metavar="BITS", help="host bits one group may span (8)"
+    )
+    mrg = commands.add_parser("merge", help="collapse adjacent and contained prefixes")
+    bulk(mrg, "prefixes", "prefixes")
     return parser
 
 
@@ -124,8 +148,83 @@ def _live(found: Enrichment, args: argparse.Namespace, directory: Path) -> dict[
     return extra
 
 
+def _items(given: list[str]) -> list[str]:
+    """Arguments, or one per line from stdin when none are given or the only one is `-`."""
+    if given and given != ["-"]:
+        return given
+    return [line.split("#")[0].strip() for line in sys.stdin if line.split("#")[0].strip()]
+
+
+def _offline(args: argparse.Namespace) -> int:
+    """The commands that need no store: they never create the data directory."""
+    try:
+        if args.command == "ip":
+            results = [tools.ip_info(text) for text in _items(args.addresses)]
+            for info in results:
+                print(
+                    json.dumps(info)
+                    if args.json
+                    else "\n".join(f"{k}: {v}" for k, v in info.items()) + "\n"
+                )
+        elif args.command == "subnet":
+            info = tools.subnet(args.prefix, args.split)
+            print(
+                json.dumps(info) if args.json else "\n".join(f"{k}: {v}" for k, v in info.items())
+            )
+        elif args.command == "in":
+            found = tools.NetworkSet(_items(args.networks)).query(args.query)
+            if args.json:
+                print(
+                    json.dumps(
+                        {
+                            "containing": [str(n) for n in found.containing],
+                            "contained": [str(n) for n in found.contained],
+                        }
+                    )
+                )
+            else:
+                for network in found.overlapping:
+                    print(network)
+            return 0 if found else 1
+        elif args.command == "group":
+            for g in tools.group(_items(args.addresses), max_spread=args.spread):
+                if args.json:
+                    print(
+                        json.dumps(
+                            {
+                                "prefix": str(g.prefix),
+                                "count": g.count,
+                                "occurrences": g.occurrences,
+                                "first": str(g.first),
+                                "last": str(g.last),
+                            }
+                        )
+                    )
+                else:
+                    print(f"{g.prefix}\t{g.count}")
+        elif args.command == "merge":
+            merged = tools.merge(_items(args.prefixes))
+            if args.json:
+                print(
+                    json.dumps(
+                        {
+                            "merged": merged.as_strings(),
+                            "duplicates": [str(n) for n in merged.duplicates],
+                        }
+                    )
+                )
+            else:
+                print("\n".join(merged.as_strings()))
+    except ValueError as exc:
+        print(f"ipcontext: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command in {"ip", "subnet", "in", "group", "merge"}:
+        return _offline(args)
     if args.command == "sources":
         for dataset in update.DATASETS.values():
             print(f"{dataset.name}{' (default)' if dataset.default else ''}\n  {dataset.terms}")

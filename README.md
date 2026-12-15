@@ -35,6 +35,18 @@ with Store("ipcontext.sqlite") as store:
     print(enrich(store, "1.1.1.1").to_dict())
 ```
 
+## Address tools
+
+These need no data and never create the data directory. With no arguments they read one item per line from stdin (`#` starts a comment).
+
+    ipcontext ip 2001:db8::1                       # forms, scope, reverse name
+    ipcontext subnet 192.0.2.0/24 --split 26       # describe a prefix, list its subnets
+    ipcontext in 192.0.2.9 192.0.2.0/24 10.0.0.0/8 # which networks contain it (exit 1 if none)
+    ipcontext group < addresses.txt                # shared covering prefixes with counts
+    ipcontext merge < prefixes.txt                 # collapse adjacent and contained prefixes
+
+The MCP server offers the same five as tools.
+
 ## MCP server
 
 `pip install "ipcontext[mcp]"` adds `ipcontext-mcp`, a Model Context Protocol server over stdio with two read-only tools, `lookup` (one address) and `lookup_many` (at most 50), answering from the store that `ipcontext update` filled (`--dir` or `IPCONTEXT_DIR`). It is offline unless you start it with `--rdns` or `--rdap`; a client cannot turn those on. Everything it returns is third-party data and untrusted. Configure it as a stdio server in your MCP client with the command `ipcontext-mcp`.
