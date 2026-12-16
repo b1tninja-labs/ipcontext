@@ -16,9 +16,14 @@ Python 3.12 or newer.
     ipcontext update                 # delegated, bgp, asnames
     ipcontext update vrp             # RPKI state (about 109 MB)
     ipcontext update dbip            # DB-IP Lite city estimates (CC BY 4.0, attribution required)
+    ipcontext update aws             # AWS's published ranges: which service and Region publish a prefix (about 3 MB)
+    ipcontext update azure           # Azure's Service Tags (about 5 MB; found on Microsoft's download page, a new file each week)
+    ipcontext update gcp oci github cloudflare fastly   # more providers' published ranges
+    ipcontext update tor             # the Tor Project's exit list
     ipcontext update geofeed         # operator locations (registry dumps of several hundred MB, then each feed)
     ipcontext lookup 1.1.1.1
     ipcontext lookup --json --rdns --rdap 1.1.1.1
+    ipcontext lookup --dnsbl bl.example.org 192.0.2.99     # ask a DNS blocklist you choose (see Limits)
     ipcontext lookup --rdns --dns-server 1.1.1.1 8.8.8.8   # if resolving from the root is blocked
     ipcontext status
     ipcontext sources                # URLs and terms
@@ -57,6 +62,10 @@ No data ships with this package. Each dataset is downloaded by you from its publ
 
 ## Limits
 
+- A cloud provider's published range says who publishes a prefix and for which services and Regions, not who is using an address in it: an EC2 address belongs to some customer. The `aws` file lists one prefix under several services, so "EC2, S3" means the range is in both lists, not that the address is both.
+- `azure` finds its file by reading Microsoft's download page, because the file name changes every week; only an https link on exactly `download.microsoft.com` that names `ServiceTags_Public_YYYYMMDD.json` is followed, and the newest wins. If Microsoft changes the page, `update azure` says it found no link and keeps what was loaded. `AzureCloud` is Azure's umbrella tag (about a quarter of its prefixes are in nothing else), so it is shown only when nothing more specific matched, and a region is Azure's own code (`brazilse`), not a name. Earlier weekly downloads are removed after a good load.
+- `github` lists GitHub-hosted runners under `actions` (about 7,500 prefixes); `fastly` and `github` send no `Last-Modified`, so their data date is unknown. `cloudflare` and `fastly` do not divide their ranges by service or Region, so they carry this project's label `EDGE`. The Tor list says an address was an exit relay when the list was made.
+- `--dnsbl ZONE` asks a DNS blocklist (RFC 5782) and sends each public IPv4 address to that list's operator, who can read the volume. There are no default zones, because public lists restrict volume and use and this project has not read their terms. A zone is used only if `127.0.0.2` is listed and `127.0.0.1` is not; an answer outside `127.0.0.0/8` is not a listing. The answer is the list's own value and is not interpreted: it means whatever that list says it means. Not listed is not a clean bill. IPv6 and non-public addresses are not asked. Some lists refuse the large public resolvers; use `--dns-server` for your own.
 - A route seen by fewer than 10 peers is passed over for a shorter, widely seen one. The threshold is this project's choice.
 - One route source, RIPE RIS whois (or an MRT RIB through `ipcontext.sources.riswhois.from_mrt`). It shows what those collectors saw.
 - An announcement whose origin is an AS set is shown with no origin.

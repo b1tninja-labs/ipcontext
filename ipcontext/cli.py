@@ -56,7 +56,17 @@ def _parser() -> argparse.ArgumentParser:
         "--rdns", action="store_true", help="also ask DNS for the name (network; needs namespy)"
     )
     look.add_argument(
-        "--dns-server", metavar="ADDRESS", help="send --rdns to this resolver, not the root servers"
+        "--dns-server",
+        metavar="ADDRESS",
+        help="send --rdns and --dnsbl to this resolver, not the root servers",
+    )
+    look.add_argument(
+        "--dnsbl",
+        action="append",
+        metavar="ZONE",
+        help="also ask this DNS blocklist (network; needs namespy; repeat for more, at most "
+        f"{live.MAX_ZONES}). Sends each public IPv4 address to the list's operator, who can see "
+        "the query. There are no default zones: public lists restrict volume and use, so you choose",
     )
     look.add_argument(
         "--rdap",
@@ -113,6 +123,17 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
             or "location withheld"
         )
         lines.append(f"  operator says {where} ({place.prefix})")
+    for cloud in found.cloud:
+        regions = f" in {', '.join(cloud.regions)}" if cloud.regions else ""
+        lines.append(
+            f"  published   {cloud.provider} {', '.join(cloud.services)}{regions} ({cloud.prefix})"
+            " - a published range, not who is using the address"
+        )
+    if found.relay:
+        lines.append(
+            f"  relay       Tor exit relay ({found.relay.prefix})"
+            " - on the Tor Project's published exit list; relays change hourly"
+        )
     if guess := found.estimate:
         where = ", ".join(part for part in (guess.city, guess.region, guess.country) if part)
         point = ""
@@ -120,7 +141,10 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
             point = f" [{guess.latitude:.3f}, {guess.longitude:.3f}]"
         lines.append(f"  estimated   {where}{point}")
     for key, value in extra.items():
-        lines.append(f"  {key:<11} {value}")
+        if key == "dnsbl":
+            lines.extend(_blocklist_lines(value))
+        else:
+            lines.append(f"  {key:<11} {value}")
     if len(lines) == 1:
         lines.append(
             "  nothing known" if found.data else "  no data loaded: run `ipcontext update`"
@@ -128,6 +152,27 @@ def _text(found: Enrichment, extra: dict[str, Any]) -> str:
     if found.estimate:
         lines.append(f"  {found.estimate.attribution}")
     return "\n".join(lines)
+
+
+def _blocklist_lines(results: list[dict[str, Any]]) -> list[str]:
+    """Each blocklist's answer in words. The values are the list's own and are not interpreted."""
+    lines = []
+    for r in results:
+        zone, status = r["zone"], r["status"]
+        if status == "listed":
+            what = f"listed, answered {', '.join(r['answers'])} (the list's own meaning; not interpreted)"
+        elif status == "not_listed":
+            what = "not listed (as asked; that is not a clean bill)"
+        elif status == "unavailable":
+            what = f"could not be asked ({r['reason']})"
+        elif status == "unusable":
+            what = f"not used: {r['reason']}"
+        elif status == "unexpected":
+            what = f"answered something that is not a listing ({r['reason']})"
+        else:
+            what = f"not asked ({r['reason']})"
+        lines.append(f"  blocklist   {zone}: {what}")
+    return lines
 
 
 def _live(found: Enrichment, args: argparse.Namespace, directory: Path) -> dict[str, Any]:
@@ -230,6 +275,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{dataset.name}{' (default)' if dataset.default else ''}\n  {dataset.terms}")
             for url in dataset.urls:
                 print(f"  {url}")
+            if dataset.discover:
+                print(f"  (a page: the file, {dataset.discover.what}, is found on it)")
         return 0
 
     if args.command == "lookup":
@@ -268,9 +315,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"{info.dataset}: {info.rows} entries, data {info.data_date or 'undated'}, loaded {info.loaded_at}"
                 )
             return 0
+        blocklists: dict[str, list[live.DnsblResult]] = {}
+        if args.command == "lookup" and args.dnsbl:
+            try:
+                blocklists = live.dnsbl_many(addresses, args.dnsbl, via=args.dns_server)
+            except ValueError as exc:
+                print(f"ipcontext: {exc}", file=sys.stderr)
+                return 2
+            except live.LiveError as exc:
+                print(f"ipcontext: {exc}", file=sys.stderr)
+                return 1
         for address in addresses:
             found = enrich(store, address)
             extra = _live(found, args, directory)
+            if blocklists and not found.scope:
+                extra["dnsbl"] = [r.to_dict() for r in blocklists[str(address)]]
             print(json.dumps(found.to_dict() | extra) if args.json else _text(found, extra))
     return 0
 
