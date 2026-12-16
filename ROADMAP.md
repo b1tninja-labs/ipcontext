@@ -72,13 +72,13 @@ Proposed 2026-12-14. All offline, standard library only.
 
 | Obligation | Spec | Status | Where | Milestone |
 |---|---|---|---|---|
-| `tools.ip-info` | scope, integer and hex forms, reverse name, embedded IPv4 | `[ ]` | `tests/test_tools.py::test_ip_info` (to be written) | M5 |
-| `tools.subnet` | network, mask, broadcast, size, split, range to CIDR | `[ ]` | `tests/test_tools.py::test_subnet` (to be written) | M5 |
-| `tools.membership` | which addresses are in a set of CIDRs, ranges, countries or AS numbers | `[ ]` | `tests/test_tools.py::test_membership` (to be written) | M5 |
-| `tools.group` | collapse many addresses into shared announced prefixes with counts, one lookup per prefix | `[ ]` | `tests/test_tools.py::test_group` (to be written) | M5 |
-| `tools.merge` | smallest equivalent CIDR list; subtract one set from another | `[ ]` | `tests/test_tools.py::test_merge` (to be written) | M5 |
-| `cli.bulk-input` | addresses from a file or pipe, extracted from log lines; table, CSV and JSON output | `[ ]` | `tests/test_cli.py::test_bulk_input` (to be written) | M5 |
-| `mcp.server` | optional MCP server with the same operations, offline unless a live lookup is asked for | `[ ]` | `tests/test_mcp.py::test_tools_listed` (to be written) | M6 |
+| `tools.ip-info` | scope, integer and hex forms, reverse name, embedded IPv4 (mapped, 6to4, Teredo) | `[ok]` | `tests/test_tools.py::test_ip_info` | M5 |
+| `tools.subnet` | network, mask, broadcast, size, split (refused above 65536 results), range to CIDR | `[ok]` | `tests/test_tools.py::test_subnet` | M5 |
+| `tools.membership` | which addresses are in a set of CIDRs, ranges, countries or AS numbers | `[part]` | CIDR sets and covers/overlaps only (sorted index, O(log n) query); country and AS membership need the store: `tests/test_tools.py::test_membership` | M5 |
+| `tools.group` | collapse many addresses into shared announced prefixes with counts, one lookup per prefix | `[part]` | covering prefixes with a spread limit and counts, from the addresses alone; announced-prefix grouping needs the store: `tests/test_tools.py::test_group` | M5 |
+| `tools.merge` | smallest equivalent CIDR list, with what was absorbed; subtract one set from another | `[ok]` | `tests/test_tools.py::test_merge` | M5 |
+| `cli.bulk-input` | addresses from a file or pipe, extracted from log lines; table, CSV and JSON output | `[part]` | `tests/test_cli_tools.py::test_group_and_merge_read_stdin`: one item per line from stdin for `ip`, `in`, `group` and `merge`, with `#` comments; extracting addresses from log lines, CSV and table output are not written | M5 |
+| `mcp.server` | optional MCP server with the same operations, offline unless a live lookup is asked for | `[ok]` | `tests/test_mcp_server.py::test_tools_listed`, `tests/test_mcp_server.py::test_pure_tools_answer_without_a_store`, `tests/test_mcp_server.py::test_no_network_unless_started_with_the_flags`; `lookup`, `lookup_many` and the five offline tools (`PURE_TOOLS`); country and AS membership are not offered because the `tools.*` rows for them are `[part]` | M6 |
 
 ## 2. Milestones
 
