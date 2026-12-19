@@ -46,7 +46,7 @@ A Where cell marked `(to be written)` names the test that will pin the row once 
 | `geofeed.weekly-refetch` | RFC 9632 section 6 | `[ok]` | `tests/test_fetch.py::test_a_recent_copy_is_reused_without_a_request` | M2 |
 | `geofeed.expires-header` | RFC 9632 section 6; RFC 8805 section 3.4 | `[ ]` | `tests/test_fetch.py::test_expires_header_sets_the_refetch_time` (to be written) | M4 |
 | `geofeed.rpki-signature` | RFC 9632 section 5 | `[ ]` | `tests/test_geofeed.py::test_signed_feed_is_verified` (to be written) | M4 |
-| `geofeed.rdap-discovery` | RFC 9877 | `[ ]` | `tests/test_live.py::test_rdap_geofeed_link` (to be written) | M4 |
+| `geofeed.rdap-discovery` | RFC 9877 section 2.2 (link object, `rel` "geofeed", https `href`) | `[ok]` | `tests/test_live.py::test_rdap_geofeed_link`, `tests/test_live.py::test_rdap_without_a_usable_geofeed_link`; fake bodies only, no live registry run | M4 |
 | `geofeed.crawl-memory` | the crawl stays under 1 GB | `[ ]` | peaked at 5.5 GB before the TLS context was shared; not re-measured | M4 |
 
 ### Tools and interfaces
