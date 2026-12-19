@@ -66,6 +66,26 @@ def reverse_dns(
     return list(dict.fromkeys(names))
 
 
+def _geofeed_link(data: dict[str, Any]) -> str | None:
+    """The first https `href` of a link object whose `rel` is "geofeed".
+
+    RFC 9877 section 2.2: the object's "links" member may hold zero or more such links, and the
+    target is the HTTPS URL of the geofeed file; more than one means other languages, so the
+    first is reported. A link that is not https is skipped. Nothing is fetched here, and the
+    value is untrusted until fetch.py has vetted it.
+    """
+    links = data.get("links")
+    if not isinstance(links, list):
+        return None
+    for link in links:
+        if not isinstance(link, dict) or link.get("rel") != "geofeed":
+            continue
+        href = _clean(link.get("href"))
+        if href and href.lower().startswith("https://"):
+            return href
+    return None
+
+
 def rdap(
     address: str | IPv4Address | IPv6Address,
     *,
@@ -73,7 +93,10 @@ def rdap(
     timeout: float = DEFAULT_TIMEOUT,
     lookup: Callable[..., Any] | None = None,
 ) -> dict[str, str | None]:
-    """`holder`, `handle`, `country` and `range` of the network holding a public address, by RDAP.
+    """`holder`, `handle`, `country`, `range` and `geofeed` of the network holding a public address.
+
+    `geofeed` is the operator's own feed URL when the answer carries a link of relation "geofeed"
+    (RFC 9877 section 2.2), else None.
 
     `cache_dir` keeps the IANA bootstrap file between calls.
     """
@@ -106,4 +129,5 @@ def rdap(
         "handle": _clean(record.handle),
         "country": _clean(data.get("country")),
         "range": f"{start} - {end}" if start and end else None,
+        "geofeed": _geofeed_link(data),
     }

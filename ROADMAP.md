@@ -46,7 +46,7 @@ A Where cell marked `(to be written)` names the test that will pin the row once 
 | `geofeed.weekly-refetch` | RFC 9632 section 6 | `[ok]` | `tests/test_fetch.py::test_a_recent_copy_is_reused_without_a_request` | M2 |
 | `geofeed.expires-header` | RFC 9632 section 6; RFC 8805 section 3.4 | `[ok]` | `tests/test_fetch.py::test_expires_header_sets_the_refetch_time`, `tests/test_fetch.py::test_an_expires_header_is_measured_from_the_date_header`, `tests/test_fetch.py::test_a_longer_lifetime_than_the_default_is_capped`, `tests/test_fetch.py::test_a_304_renews_the_lifetime` | M4 |
 | `geofeed.rpki-signature` | RFC 9632 section 5 | `[ ]` | `tests/test_geofeed.py::test_signed_feed_is_verified` (to be written) | M4 |
-| `geofeed.rdap-discovery` | RFC 9877 | `[ ]` | `tests/test_live.py::test_rdap_geofeed_link` (to be written) | M4 |
+| `geofeed.rdap-discovery` | RFC 9877 section 2.2 (link object, `rel` "geofeed", https `href`) | `[ok]` | `tests/test_live.py::test_rdap_geofeed_link`, `tests/test_live.py::test_rdap_without_a_usable_geofeed_link`; fake bodies only, no live registry run | M4 |
 | `geofeed.crawl-memory` | the crawl stays under 1 GB | `[part]` | `tools/measure_crawl_memory.py` (needs the cached `data/`, so it is not a CI test). Measured 2026-12-19 on the cached downloads of 2026-12-14, offline: 5 registry dumps, 678905 references, 6446 feed URLs (5577 cached, 869 not), 458270 records, 477 s, peak working set 465 MiB. That is the parse step only: it excludes the 24 download threads, TLS and the store write, so the full crawl is not yet re-measured (it peaked at 5.5 GB before the TLS context was shared) | M4 |
 
 ### Tools and interfaces

@@ -78,12 +78,19 @@ def test_rdap() -> None:
         "handle": "193.0.0.0 - 193.0.7.255",
         "country": "NL",
         "range": "193.0.0.0 - 193.0.7.255",
+        "geofeed": None,
     }
 
 
 def test_rdap_without_a_registrant_uses_the_network_name() -> None:
     found = live.rdap("193.0.6.139", lookup=lambda *_, **__: rdap_result({"name": "NET"}))
-    assert found == {"holder": "NET", "handle": None, "country": None, "range": None}
+    assert found == {
+        "holder": "NET",
+        "handle": None,
+        "country": None,
+        "range": None,
+        "geofeed": None,
+    }
 
 
 def test_rdap_failures() -> None:
@@ -127,3 +134,54 @@ def test_rdap_asks_for_a_host_prefix() -> None:
         with pytest.raises(live.LiveError):
             live.rdap(address, lookup=lookup)
     assert asked == ["193.0.6.139/32", "2001:67c:2e8::1/128"]
+
+
+def test_rdap_geofeed_link() -> None:
+    # Shape of the RFC 9877 section 2.4 example.
+    body = {
+        "objectClassName": "ip network",
+        "name": "NET-RTR-1",
+        "rdapConformance": ["rdap_level_0", "geofeed1"],
+        "links": [
+            {"value": "x", "rel": "self", "href": "https://example.net/ip/2001:db8::/48"},
+            {
+                "value": "x",
+                "rel": "geofeed",
+                "href": "https://example.com/geofeed",
+                "type": "application/geofeed+csv",
+            },
+        ],
+    }
+    found = live.rdap("2001:67c:2e8::1", lookup=lambda *_, **__: rdap_result(body))
+    assert found["geofeed"] == "https://example.com/geofeed"
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        None,
+        "geofeed",
+        [],
+        ["geofeed", 3],
+        [{"rel": "self", "href": "https://example.com/a"}],
+        [{"rel": "geofeed", "href": "http://example.com/geofeed"}],
+        [{"rel": "geofeed", "href": "ftp://example.com/geofeed"}],
+        [{"rel": "geofeed"}],
+        [{"rel": "geofeed", "href": 7}],
+    ],
+)
+def test_rdap_without_a_usable_geofeed_link(links: Any) -> None:
+    body = {"name": "NET", "links": links}
+    assert live.rdap("193.0.6.139", lookup=lambda *_, **__: rdap_result(body))["geofeed"] is None
+
+
+def test_rdap_geofeed_link_skips_http_and_takes_the_first_https() -> None:
+    body = {
+        "links": [
+            {"rel": "geofeed", "href": "http://example.com/plain"},
+            {"rel": "geofeed", "href": "https://example.com/en", "hreflang": "en"},
+            {"rel": "geofeed", "href": "https://example.com/fr", "hreflang": "fr"},
+        ]
+    }
+    found = live.rdap("193.0.6.139", lookup=lambda *_, **__: rdap_result(body))
+    assert found["geofeed"] == "https://example.com/en"
