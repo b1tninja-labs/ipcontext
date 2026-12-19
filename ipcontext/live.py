@@ -1,19 +1,24 @@
-"""Optional lookups that ask the network about one address: reverse DNS and RDAP.
+"""Optional lookups that ask the network about one address: reverse DNS, RDAP and DNS blocklists.
 
-Each needs a sibling project, imported on first use. Both send the address to third parties (DNS
-servers, a registry), which the rest of ipcontext does not. What comes back is untrusted text.
+Each needs a sibling project, imported on first use. All send the address to third parties (DNS
+servers, a registry, a blocklist's operator), which the rest of ipcontext does not. What comes back
+is untrusted text.
 """
 
 from __future__ import annotations
 
 import importlib
-from collections.abc import Callable
-from ipaddress import IPv4Address, IPv6Address, ip_address
+import re
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import asdict, dataclass
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, ip_address
 from pathlib import Path
 from typing import Any
 
 DEFAULT_TIMEOUT = 10.0
-_PTR = 12
+MAX_ZONES = 8
+"""Blocklists asked in one call: each is a third party that sees the address."""
+_A, _PTR = 1, 12
 _NOERROR, _NXDOMAIN = 0, 3
 
 
@@ -34,6 +39,12 @@ def _clean(value: object) -> str | None:
     if not isinstance(value, str):
         return None
     return "".join(c for c in value if c.isprintable()).strip() or None
+
+
+def _resolver() -> Callable[..., Any]:
+    """namespy's `lookup`, imported on first use. A function so that tests can replace it."""
+    lookup: Callable[..., Any] = _sibling("namespy.apps.lookup", "namespy").lookup
+    return lookup
 
 
 def reverse_dns(
@@ -84,6 +95,196 @@ def _geofeed_link(data: dict[str, Any]) -> str | None:
         if href and href.lower().startswith("https://"):
             return href
     return None
+
+
+_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+_LOOPBACK = IPv4Network("127.0.0.0/8")
+
+
+def _public(address: IPv4Address | IPv6Address) -> bool:
+    """Whether an address may be sent to a third party: the same rule that decides whether it is looked up.
+
+    Not `is_global` alone: `ipaddress` calls multicast addresses global. A function so that tests can
+    open documentation ranges.
+    """
+    from ipcontext.enrich import scope_of
+
+    return scope_of(address) is None
+
+
+def check_zones(zones: Iterable[str]) -> list[str]:
+    """The zones as host names, lower case without a trailing dot, in order and once each.
+
+    Raises `ValueError` for no zone, too many, or one that is not a host name. Nothing is asked.
+    """
+    given = list(zones)
+    if not given:
+        raise ValueError("a DNS blocklist lookup needs at least one zone")
+    names: list[str] = []
+    for zone in given:
+        name = zone.removesuffix(".").lower() if isinstance(zone, str) else ""
+        labels = name.split(".")
+        if (
+            len(name) > 253
+            or len(labels) < 2
+            or not all(_LABEL.fullmatch(label) for label in labels)
+            or labels[-1].isdigit()
+        ):
+            raise ValueError(f"not a blocklist zone name: {zone!r}")
+        if name not in names:
+            names.append(name)
+    if len(names) > MAX_ZONES:
+        raise ValueError(f"at most {MAX_ZONES} blocklist zones in one lookup")
+    return names
+
+
+@dataclass(frozen=True, slots=True)
+class DnsblResult:
+    """What one blocklist said about one address, as it answered.
+
+    `status` is `listed`, `not_listed` (as asked: not a clean bill), `unexpected` (an answer outside
+    127.0.0.0/8, which RFC 5782 says is not a listing), `unusable` (the zone failed the RFC 5782
+    section 5 self-check), `unavailable` (it could not be asked) or `not_asked`. `answers` are the
+    list's own values, never interpreted: RFC 5782 section 2.3 says no convention maps them to meanings.
+    """
+
+    zone: str
+    status: str
+    answers: tuple[str, ...] = ()
+    reason: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self) | {"answers": list(self.answers)}
+
+
+def _why(error: BaseException | None) -> str:
+    """A closed reason: the library's text can carry an address or a path."""
+    if error is None:
+        return "no answer"
+    return "timed out" if isinstance(error, TimeoutError) else "failed"
+
+
+def _ask(
+    ask: Callable[..., Any], name: str, via: str | None, timeout: float
+) -> tuple[str, tuple[str, ...]]:
+    """One A query: `("answered" | "nxdomain" | "failed", values)`, the values being the A records as text."""
+    try:
+        result = ask(name, "A", via=via, timeout=timeout)
+    except (OSError, ValueError, RuntimeError) as exc:
+        return _why(exc), ()
+    if result.response is None:
+        return _why(None), ()
+    rcode = int(result.response.RCODE)
+    if rcode == _NXDOMAIN:
+        return "nxdomain", ()
+    if rcode != _NOERROR:
+        return "failed", ()
+    return "answered", tuple(str(r.rdata) for r in result.records if int(r.rtype) == _A)
+
+
+def _in_loopback(value: str) -> bool:
+    try:
+        found = ip_address(value)
+    except ValueError:
+        return False
+    return isinstance(found, IPv4Address) and found in _LOOPBACK
+
+
+def _self_check(
+    ask: Callable[..., Any], zone: str, via: str | None, timeout: float
+) -> DnsblResult | None:
+    """RFC 5782 section 5: 127.0.0.2 is listed and 127.0.0.1 is not. None when the zone passes."""
+    state, values = _ask(ask, f"2.0.0.127.{zone}", via, timeout)
+    if state not in ("answered", "nxdomain"):
+        return DnsblResult(zone, "unavailable", reason=state)
+    if not any(_in_loopback(v) for v in values):
+        return DnsblResult(
+            zone, "unusable", reason="127.0.0.2 is not listed, so this is not a working blocklist"
+        )
+    state, values = _ask(ask, f"1.0.0.127.{zone}", via, timeout)
+    if state not in ("answered", "nxdomain"):
+        return DnsblResult(zone, "unavailable", reason=state)
+    if any(_in_loopback(v) for v in values):
+        return DnsblResult(
+            zone, "unusable", reason="127.0.0.1 is listed: the zone lists everything"
+        )
+    return None
+
+
+def dnsbl_many(
+    addresses: Sequence[str | IPv4Address | IPv6Address],
+    zones: Iterable[str],
+    *,
+    via: str | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+    lookup: Callable[..., Any] | None = None,
+) -> dict[str, list[DnsblResult]]:
+    """What each blocklist says about each address. Each zone's self-check is made once.
+
+    Sends each public IPv4 address to each usable zone's operator (RFC 5782 section 7). An IPv6 address
+    and a non-public address are never sent; they say `not_asked`. Raises `ValueError` for a bad zone
+    before anything is asked. `via` names a recursive resolver; some lists refuse the large public ones.
+    """
+    names = check_zones(zones)
+    parsed = [ip_address(a) if isinstance(a, str) else a for a in addresses]
+    ask = lookup or _resolver()
+    checked: dict[str, DnsblResult | None] = {}
+    out: dict[str, list[DnsblResult]] = {}
+    for address in parsed:
+        results: list[DnsblResult] = []
+        for zone in names:
+            if not isinstance(address, IPv4Address):
+                results.append(
+                    DnsblResult(
+                        zone, "not_asked", reason="only IPv4 is asked: few lists publish IPv6 names"
+                    )
+                )
+                continue
+            if not _public(address):
+                results.append(
+                    DnsblResult(zone, "not_asked", reason="a non-public address is never sent")
+                )
+                continue
+            if zone not in checked:
+                checked[zone] = _self_check(ask, zone, via, timeout)
+            if (failed := checked[zone]) is not None:
+                results.append(failed)
+                continue
+            name = ".".join(reversed(str(address).split("."))) + "." + zone
+            state, values = _ask(ask, name, via, timeout)
+            if state == "nxdomain":
+                results.append(DnsblResult(zone, "not_listed"))
+            elif state != "answered":
+                results.append(DnsblResult(zone, "unavailable", reason=state))
+            else:
+                listed = tuple(sorted({v for v in values if _in_loopback(v)}, key=ip_address))
+                if listed:
+                    results.append(DnsblResult(zone, "listed", listed))
+                elif values:
+                    results.append(
+                        DnsblResult(
+                            zone,
+                            "unexpected",
+                            reason="an answer outside 127.0.0.0/8 is not a listing",
+                        )
+                    )
+                else:
+                    results.append(DnsblResult(zone, "not_listed"))
+        out[str(address)] = results
+    return out
+
+
+def dnsbl(
+    address: str | IPv4Address | IPv6Address,
+    zones: Iterable[str],
+    *,
+    via: str | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+    lookup: Callable[..., Any] | None = None,
+) -> list[DnsblResult]:
+    """What each blocklist says about one address. See `dnsbl_many`."""
+    addr = ip_address(address) if isinstance(address, str) else address
+    return dnsbl_many([addr], zones, via=via, timeout=timeout, lookup=lookup)[str(addr)]
 
 
 def rdap(
