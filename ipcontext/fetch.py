@@ -22,6 +22,7 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from ipaddress import ip_address
 from pathlib import Path
 from typing import IO, Any, Protocol
@@ -165,6 +166,51 @@ def _read_meta(path: Path) -> dict[str, str]:
     return {key: value for key, value in meta.items() if isinstance(value, str)}
 
 
+def freshness(headers: Any, now: float | None = None) -> float | None:
+    """Seconds a response may be reused, from Cache-Control max-age or Expires (RFC 8805 section 3.4).
+
+    max-age wins over Expires (RFC 9111 section 5.3). `no-cache` and `no-store` give 0. None means the
+    server said nothing usable, and the caller's own interval applies. Expires is measured from the
+    response's Date header when there is one, so a skewed local clock does not matter.
+    """
+    now = time.time() if now is None else now
+    get_all = getattr(headers, "get_all", None)
+    control = ",".join(
+        (get_all("Cache-Control") if get_all else None) or [headers.get("Cache-Control", "")]
+    )
+    ttl: float | None = None
+    for part in control.split(","):
+        name, _, value = part.strip().partition("=")
+        name = name.strip().lower()
+        if name in ("no-cache", "no-store"):
+            return 0.0
+        if name == "max-age" and ttl is None:
+            digits = value.strip().strip('"')
+            if digits.isdigit():
+                ttl = float(digits)
+    if ttl is not None:
+        return ttl
+    expires = headers.get("Expires")
+    if not expires:
+        return None
+    try:
+        until = parsedate_to_datetime(expires).timestamp()
+    except (TypeError, ValueError):
+        return 0.0  # RFC 9111 section 5.3: an invalid Expires, such as "0", is already past
+    start = now
+    if date := headers.get("Date"):
+        with contextlib.suppress(TypeError, ValueError):
+            start = parsedate_to_datetime(date).timestamp()
+    return max(0.0, until - start)
+
+
+def _lifetime(meta: dict[str, str], reuse_for: float) -> float:
+    try:
+        return min(float(meta["fresh_for"]), reuse_for)
+    except (KeyError, ValueError):
+        return reuse_for
+
+
 def download(
     url: str,
     cache_dir: Path | str,
@@ -180,13 +226,19 @@ def download(
 
     The cached file is replaced only by a complete download no larger than `max_bytes`.
     `timeout` limits each socket operation, `max_seconds` the whole body. A copy fetched or confirmed
-    less than `reuse_for` seconds ago is returned without asking the server at all.
+    less than `reuse_for` seconds ago is returned without asking the server at all. When the server
+    sent Cache-Control max-age or Expires, that lifetime replaces `reuse_for` for that copy, but never
+    lengthens it (a feed is refreshed at least that often).
     """
     check_url(url, resolve)
     target = cache_path(url, cache_dir)
     meta_path = target.with_name(target.name + ".meta.json")
     meta = _read_meta(meta_path) if target.is_file() else {}
-    if meta and reuse_for > 0 and time.time() - meta_path.stat().st_mtime < reuse_for:
+    if (
+        meta
+        and reuse_for > 0
+        and time.time() - meta_path.stat().st_mtime < _lifetime(meta, reuse_for)
+    ):
         return Download(target, meta.get("last_modified"), modified=False)
 
     headers = {"User-Agent": USER_AGENT}
@@ -205,11 +257,17 @@ def download(
                 check_url(final, resolve)
             etag = response.headers.get("ETag")
             last_modified = response.headers.get("Last-Modified")
+            ttl = freshness(response.headers)
             temporary = _save(url, response, target.parent, max_bytes, deadline)
     except HTTPError as exc:
         exc.close()
         if exc.code == 304 and meta:
             meta_path.touch()
+            if (ttl := freshness(exc.headers)) is not None:
+                meta["fresh_for"] = repr(ttl)
+            else:
+                meta.pop("fresh_for", None)
+            meta_path.write_text(json.dumps(meta), encoding="utf-8")
             return Download(target, meta.get("last_modified"), modified=False)
         raise FetchError(f"{url}: HTTP {exc.code} {exc.reason}") from exc
     except FetchError:
@@ -222,6 +280,8 @@ def download(
         fresh["etag"] = etag
     if last_modified:
         fresh["last_modified"] = last_modified
+    if ttl is not None:
+        fresh["fresh_for"] = repr(ttl)
     try:
         # Old validators must not outlive the old file.
         meta_path.unlink(missing_ok=True)

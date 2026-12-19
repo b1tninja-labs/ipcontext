@@ -44,7 +44,7 @@ A Where cell marked `(to be written)` names the test that will pin the row once 
 | `fetch.public_addresses()` | refuses hosts that resolve to non-public addresses, on redirects too | `[ok]` | `tests/test_fetch.py::test_non_public_addresses_are_refused`, `tests/test_fetch.py::test_redirects_are_checked` | M1 |
 | `update.update()` | a failed or empty load keeps the old data | `[ok]` | `tests/test_update.py::test_one_failure_does_not_stop_the_rest`, `tests/test_update.py::test_bad_data_keeps_what_was_loaded` | M1 |
 | `geofeed.weekly-refetch` | RFC 9632 section 6 | `[ok]` | `tests/test_fetch.py::test_a_recent_copy_is_reused_without_a_request` | M2 |
-| `geofeed.expires-header` | RFC 9632 section 6; RFC 8805 section 3.4 | `[ ]` | `tests/test_fetch.py::test_expires_header_sets_the_refetch_time` (to be written) | M4 |
+| `geofeed.expires-header` | RFC 9632 section 6; RFC 8805 section 3.4 | `[ok]` | `tests/test_fetch.py::test_expires_header_sets_the_refetch_time`, `tests/test_fetch.py::test_an_expires_header_is_measured_from_the_date_header`, `tests/test_fetch.py::test_a_longer_lifetime_than_the_default_is_capped`, `tests/test_fetch.py::test_a_304_renews_the_lifetime` | M4 |
 | `geofeed.rpki-signature` | RFC 9632 section 5 | `[ ]` | `tests/test_geofeed.py::test_signed_feed_is_verified` (to be written) | M4 |
 | `geofeed.rdap-discovery` | RFC 9877 | `[ ]` | `tests/test_live.py::test_rdap_geofeed_link` (to be written) | M4 |
 | `geofeed.crawl-memory` | the crawl stays under 1 GB | `[ ]` | peaked at 5.5 GB before the TLS context was shared; not re-measured | M4 |

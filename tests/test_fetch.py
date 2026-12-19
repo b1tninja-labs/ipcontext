@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import socket
 from http.client import HTTPMessage
 from pathlib import Path
@@ -231,3 +232,67 @@ def test_a_recent_copy_is_reused_without_a_request(tmp_path: Path) -> None:
         url, tmp_path, max_bytes=100, opener=NoRequests(), resolve=resolve, reuse_for=60
     )
     assert (got.path, got.modified) == (target, False)
+
+
+def _age(path: Path, seconds: float) -> None:
+    """Make the cached copy look `seconds` old, by the meta file's mtime."""
+    meta = next(path.glob("*.meta.json"))
+    then = meta.stat().st_mtime - seconds
+    os.utime(meta, (then, then))
+
+
+def test_expires_header_sets_the_refetch_time(tmp_path: Path) -> None:
+    # RFC 9632 section 6 and RFC 8805 section 3.4: Cache-Control max-age beats Expires, and either
+    # replaces the weekly default, but never lengthens it.
+    week = 7 * 86400.0
+    got = get(tmp_path, Opener(Response(b"a", {"Cache-Control": "max-age=3600"})), reuse_for=week)
+    assert got.modified
+    _age(tmp_path, 1800)
+    again = get(tmp_path, Opener(), reuse_for=week)  # no request is made: the opener has no answers
+    assert not again.modified
+    _age(tmp_path, 3600)
+    second = get(tmp_path, Opener(Response(b"b")), reuse_for=week)
+    assert second.modified
+    assert second.path.read_bytes() == b"b"
+    # With no header the weekly interval is back.
+    _age(tmp_path, 86400)
+    assert not get(tmp_path, Opener(), reuse_for=week).modified
+
+
+def test_an_expires_header_is_measured_from_the_date_header(tmp_path: Path) -> None:
+    headers = {
+        "Date": "Mon, 01 Jan 2029 00:00:00 GMT",
+        "Expires": "Mon, 01 Jan 2029 02:00:00 GMT",
+    }
+    assert fetch.freshness(headers) == 7200.0
+    assert fetch.freshness({"Expires": "0"}) == 0.0
+    assert (
+        fetch.freshness({"Expires": "Mon, 01 Jan 2029 00:00:00 GMT", "Cache-Control": "max-age=5"})
+        == 5.0
+    )
+    assert fetch.freshness({"Cache-Control": "public, no-cache"}) == 0.0
+    assert fetch.freshness({"Cache-Control": "max-age=junk"}) is None
+    assert fetch.freshness({}) is None
+    got = get(tmp_path, Opener(Response(b"a", headers)), reuse_for=7 * 86400.0)
+    _age(tmp_path, 3600)
+    assert not get(tmp_path, Opener(), reuse_for=7 * 86400.0).modified
+    _age(tmp_path, 3700)
+    assert got.path.is_file()
+    assert get(tmp_path, Opener(Response(b"b")), reuse_for=7 * 86400.0).modified
+
+
+def test_a_longer_lifetime_than_the_default_is_capped(tmp_path: Path) -> None:
+    get(tmp_path, Opener(Response(b"a", {"Cache-Control": "max-age=99999999"})), reuse_for=3600)
+    _age(tmp_path, 7200)
+    assert get(tmp_path, Opener(Response(b"b")), reuse_for=3600).modified
+
+
+def test_a_304_renews_the_lifetime(tmp_path: Path) -> None:
+    get(
+        tmp_path,
+        Opener(Response(b"a", {"ETag": '"x"', "Cache-Control": "max-age=60"})),
+        reuse_for=600,
+    )
+    _age(tmp_path, 120)
+    assert not get(tmp_path, Opener(not_modified()), reuse_for=600).modified
+    assert not get(tmp_path, Opener(), reuse_for=600).modified  # touched: fresh for another 60 s
