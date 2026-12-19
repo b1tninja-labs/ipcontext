@@ -11,7 +11,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
-from ipcontext import live, tools, update
+from ipcontext import bulk, live, tools, update
 from ipcontext.enrich import Enrichment, enrich
 from ipcontext.store import Store
 
@@ -64,14 +64,14 @@ def _parser() -> argparse.ArgumentParser:
         help="also ask the registry for the holder (network; needs registrata)",
     )
 
-    def bulk(sub: argparse.ArgumentParser, name: str, help_text: str) -> None:
+    def listing(sub: argparse.ArgumentParser, name: str, help_text: str) -> None:
         sub.add_argument(
             name, nargs="*", help=f"{help_text}; with none, or `-`, read one per line from stdin"
         )
         sub.add_argument("--json", action="store_true", help="JSON instead of text")
 
     ipc = commands.add_parser("ip", help="describe addresses without any data (offline)")
-    bulk(ipc, "addresses", "addresses")
+    listing(ipc, "addresses", "addresses")
     sub = commands.add_parser("subnet", help="describe a prefix, optionally split it (offline)")
     sub.add_argument("prefix")
     sub.add_argument("--split", type=int, metavar="LEN", help="list the subnets of this length")
@@ -81,12 +81,48 @@ def _parser() -> argparse.ArgumentParser:
     inn.add_argument("networks", nargs="*", help="networks; with none, or `-`, read from stdin")
     inn.add_argument("--json", action="store_true", help="JSON instead of text")
     grp = commands.add_parser("group", help="reduce addresses to the prefixes that cover them")
-    bulk(grp, "addresses", "addresses")
+    listing(grp, "addresses", "addresses")
     grp.add_argument(
         "--spread", type=int, default=8, metavar="BITS", help="host bits one group may span (8)"
     )
     mrg = commands.add_parser("merge", help="collapse adjacent and contained prefixes")
-    bulk(mrg, "prefixes", "prefixes")
+    listing(mrg, "prefixes", "prefixes")
+
+    def logs(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "files",
+            nargs="*",
+            type=Path,
+            metavar="FILE",
+            help="text files; with none, or `-`, stdin",
+        )
+        sub.add_argument("--format", choices=bulk.FORMATS, default="table", help="output (table)")
+        sub.add_argument(
+            "--max-bytes",
+            type=int,
+            default=bulk.MAX_BYTES,
+            metavar="N",
+            help=f"refuse more input than this ({bulk.MAX_BYTES})",
+        )
+
+    scan = commands.add_parser(
+        "scan", help="find the addresses in log text and report on each (needs the store)"
+    )
+    logs(scan)
+    mem = commands.add_parser(
+        "members", help="which addresses in log text are in a country or AS (needs the store)"
+    )
+    logs(mem)
+    mem.add_argument("--country", action="append", default=[], metavar="CC", help="repeatable")
+    mem.add_argument("--asn", action="append", default=[], metavar="ASN", help="repeatable")
+    mem.add_argument("--all", action="store_true", help="in every given set, not any")
+    mem.add_argument("--only", action="store_true", help="print only the members")
+    ann = commands.add_parser(
+        "announced",
+        help="group the addresses in log text by announced prefix, one lookup per prefix",
+    )
+    logs(ann)
+    ann.add_argument("--members", action="store_true", help="list the addresses of each group")
     return parser
 
 
@@ -221,8 +257,39 @@ def _offline(args: argparse.Namespace) -> int:
     return 0
 
 
+def _bulk(args: argparse.Namespace) -> int:
+    """The log-text commands. They read the store but never create the data directory."""
+    path = (args.dir or default_dir()) / "ipcontext.sqlite"
+    try:
+        text = bulk.read_inputs(args.files, max_bytes=args.max_bytes)
+        addresses = bulk.extract_addresses(text)
+        if not path.is_file():
+            print("ipcontext: no data loaded: run `ipcontext update`", file=sys.stderr)
+            return 1
+        with Store(path) as store:
+            if args.command == "scan":
+                rows = bulk.summary_rows(store, addresses)
+            elif args.command == "members":
+                members = bulk.membership(
+                    store, addresses, countries=args.country, asns=args.asn, require_all=args.all
+                )
+                rows = bulk.member_rows([m for m in members if m.member or not args.only])
+            else:
+                rows = bulk.group_rows(
+                    bulk.group_announced(store, addresses), with_members=args.members
+                )
+    except (OSError, ValueError) as exc:
+        print(f"ipcontext: {exc}", file=sys.stderr)
+        return 2
+    if out := bulk.render(rows, args.format):
+        print(out)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command in {"scan", "members", "announced"}:
+        return _bulk(args)
     if args.command in {"ip", "subnet", "in", "group", "merge"}:
         return _offline(args)
     if args.command == "sources":

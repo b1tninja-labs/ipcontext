@@ -47,6 +47,8 @@ These need no data and never create the data directory. With no arguments they r
 
 The MCP server offers the same five as tools.
 
+The next three read the store (they never create the data directory) and take log text, not one item per line: files or stdin, addresses extracted and deduplicated, at most `--max-bytes` (16 MiB) of input, output as `--format table`, `csv` or `json`. The commands are `scan` (country, announced prefix, origin AS per address), `members --country NL --asn 64496` (which addresses are in any of the given countries or ASes, or all with `--all`; a country matches the registration, the operator's geofeed or the estimate, and the answer says which) and `announced` (counts per announced prefix, one lookup per prefix; `--members` lists the addresses).
+
 ## MCP server
 
 `pip install "ipcontext[mcp]"` adds `ipcontext-mcp`, a Model Context Protocol server over stdio with two read-only tools, `lookup` (one address) and `lookup_many` (at most 50), answering from the store that `ipcontext update` filled (`--dir` or `IPCONTEXT_DIR`). It is offline unless you start it with `--rdns` or `--rdap`; a client cannot turn those on. Everything it returns is third-party data and untrusted. Configure it as a stdio server in your MCP client with the command `ipcontext-mcp`.
